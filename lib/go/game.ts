@@ -10,17 +10,43 @@ import {
   type Stone,
 } from "@/lib/go/rules";
 
-/** 따내기 대국: 9줄 판에서 먼저 상대 돌을 하나라도 따내면 이긴다. 사용자는 흑이다. */
+/** 따내기 대국: 9줄 판에서 먼저 상대 돌을 목표 개수만큼 따내면 이긴다. 사용자는 흑이다. */
 export const GAME_SIZE = 9;
 const PRAISE_COOLDOWN = 3;
-/** How often the AI notices its own stone in danger and saves it. */
-const SAVE_CHANCE = 0.5;
 /** How often the AI presses a black group down to one liberty when it can. */
 const PRESS_CHANCE = 0.7;
 
-export type Feedback = { kind: "praise" | "blocked"; message: string };
+export type GameRules = {
+  /** 먼저 따내야 하는 돌의 수. */
+  target: number;
+  /** How often the AI notices its own stone in danger and saves it. */
+  saveChance: number;
+  praisePressed: string;
+  praiseSaved: string;
+};
+
+/** 첫 수업: 먼저 하나를 따내면 이긴다. */
+export const FIRST_RULES: GameRules = {
+  target: 1,
+  saveChance: 0.5,
+  praisePressed: "좋아요! 백돌의 숨구멍을 하나만 남겼어요.",
+  praiseSaved: "잘하고 있어요! 위험하던 돌을 이어서 살렸어요.",
+};
+
+/** 두 번째 수업: 먼저 3개를 따내면 이기고, AI는 단수에 걸린 돌을 더 자주 살린다. */
+export const SECOND_RULES: GameRules = {
+  target: 3,
+  saveChance: 0.75,
+  praisePressed: "좋아요! 백돌을 단수로 몰았어요.",
+  praiseSaved: "잘하고 있어요! 단수에 걸린 돌을 살렸어요.",
+};
+
+export type Feedback = { kind: "praise" | "blocked" | "captured" | "lost-stones"; message: string };
 
 export type GameState = {
+  rules: GameRules;
+  /** 지금까지 따낸 돌의 수. user는 사용자가 따낸 백돌, ai는 AI가 따낸 흑돌이다. */
+  captured: { user: number; ai: number };
   board: Board;
   turn: Stone;
   status: "playing" | "won" | "lost";
@@ -35,8 +61,10 @@ export type GameHint =
   | { kind: "reduce"; stones: Point[]; liberties: number }
   | { kind: "opening"; stones: [] };
 
-export function startGame(): GameState {
+export function startGame(rules: GameRules = FIRST_RULES): GameState {
   return {
+    rules,
+    captured: { user: 0, ai: 0 },
     board: createBoard(GAME_SIZE),
     turn: "black",
     status: "playing",
@@ -47,8 +75,6 @@ export function startGame(): GameState {
   };
 }
 
-const PRAISE_PRESSED = "좋아요! 백돌의 숨구멍을 하나만 남겼어요.";
-const PRAISE_SAVED = "잘하고 있어요! 위험하던 돌을 이어서 살렸어요.";
 const BLOCKED = "숨구멍이 하나도 없는 자리에는 둘 수 없어요. 다른 곳에 놓아 보세요.";
 
 export function playUserMove(state: GameState, point: Point): GameState {
@@ -59,10 +85,15 @@ export function playUserMove(state: GameState, point: Point): GameState {
     return { ...state, feedback: { kind: "blocked", message: BLOCKED } };
   }
   const userMoves = state.userMoves + 1;
-  const base = { ...state, board: result.board, lastMove: point, userMoves, feedback: null };
-  if (result.captured.length > 0) return { ...base, status: "won" };
+  const captured = { ...state.captured, user: state.captured.user + result.captured.length };
+  const base = { ...state, board: result.board, lastMove: point, userMoves, captured, feedback: null };
+  if (captured.user >= state.rules.target) return { ...base, status: "won" };
+  if (result.captured.length > 0) {
+    const message = `백돌 ${result.captured.length}개를 따냈어요! (${captured.user} / ${state.rules.target})`;
+    return { ...base, turn: "white", feedback: { kind: "captured", message } };
+  }
 
-  const praise = praiseFor(state.board, result.board, point);
+  const praise = praiseFor(state.rules, state.board, result.board, point);
   const cooledDown = state.lastPraiseAt === null || userMoves - state.lastPraiseAt > PRAISE_COOLDOWN;
   if (praise && cooledDown) {
     return { ...base, turn: "white", lastPraiseAt: userMoves, feedback: { kind: "praise", message: praise } };
@@ -70,37 +101,40 @@ export function playUserMove(state: GameState, point: Point): GameState {
   return { ...base, turn: "white" };
 }
 
-function praiseFor(before: Board, after: Board, point: Point): string | null {
+function praiseFor(rules: GameRules, before: Board, after: Board, point: Point): string | null {
   const endangered = groupsOf(before, "black")
     .filter((group) => group.liberties.length === 1)
     .flatMap((group) => group.stones);
   const mine = groupAt(after, point);
   if (mine.liberties.length >= 2 && mine.stones.some((stone) => endangered.includes(stone))) {
-    return PRAISE_SAVED;
+    return rules.praiseSaved;
   }
   const pressed = neighbors(after.size, point).some(
     (n) => after.cells[n] === "white" && groupAt(after, n).liberties.length === 1,
   );
-  return pressed ? PRAISE_PRESSED : null;
+  return pressed ? rules.praisePressed : null;
 }
 
 export function playAiMove(state: GameState, random: () => number = Math.random): GameState {
   if (state.status !== "playing" || state.turn !== "white") return state;
-  const move = chooseAiMove(state.board, random);
+  const move = chooseAiMove(state.board, random, state.rules);
   if (move === null) return { ...state, turn: "black" };
   const result = play(state.board, move, "white");
   if (!result.ok) return { ...state, turn: "black" };
-  return {
-    ...state,
-    board: result.board,
-    lastMove: move,
-    turn: "black",
-    status: result.captured.length > 0 ? "lost" : "playing",
-  };
+  const captured = { ...state.captured, ai: state.captured.ai + result.captured.length };
+  const next = { ...state, board: result.board, lastMove: move, turn: "black" as const, captured };
+  if (captured.ai >= state.rules.target) return { ...next, status: "lost" };
+  if (result.captured.length === 0) return next;
+  const message = `흑돌 ${result.captured.length}개가 따내졌어요. (${captured.ai} / ${state.rules.target})`;
+  return { ...next, feedback: { kind: "lost-stones", message } };
 }
 
 /** Strong enough to punish a stone left in danger, weak enough to lose to a learner who counts liberties. */
-export function chooseAiMove(board: Board, random: () => number = Math.random): Point | null {
+export function chooseAiMove(
+  board: Board,
+  random: () => number = Math.random,
+  rules: GameRules = FIRST_RULES,
+): Point | null {
   const options = legalMoves(board, "white");
   if (options.length === 0) return null;
   const libertiesAfter = (point: Point) => {
@@ -114,7 +148,7 @@ export function chooseAiMove(board: Board, random: () => number = Math.random): 
   });
   if (capture !== undefined) return capture;
 
-  if (random() < SAVE_CHANCE) {
+  if (random() < rules.saveChance) {
     for (const group of groupsOf(board, "white")) {
       if (group.liberties.length === 1 && libertiesAfter(group.liberties[0]) >= 2) return group.liberties[0];
     }

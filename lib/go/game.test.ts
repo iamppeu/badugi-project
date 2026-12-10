@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { chooseAiMove, gameHint, playAiMove, playUserMove, startGame, type GameState } from "@/lib/go/game";
+import {
+  chooseAiMove,
+  FIRST_RULES,
+  gameHint,
+  playAiMove,
+  playUserMove,
+  SECOND_RULES,
+  startGame,
+  type GameState,
+} from "@/lib/go/game";
 import { createBoard, play, pointAt, type Board } from "@/lib/go/rules";
 
 const p = (x: number, y: number) => pointAt(9, x, y);
@@ -146,5 +155,72 @@ describe("대국 칭찬", () => {
   it("평범한 수에는 칭찬하지 않는다", () => {
     const next = playUserMove(startGame(), p(4, 4));
     expect(next.feedback).toBeNull();
+  });
+});
+
+describe("먼저 3개 따내기 대국", () => {
+  const second = () => startGame(SECOND_RULES);
+  const withBoard = (board: Board, overrides: Partial<GameState> = {}): GameState => ({ ...second(), board, ...overrides });
+  // 백 (4,4) 하나가 숨구멍 (4,5)만 남은 판.
+  const atari = () => createBoard(9, { black: [[4, 3], [3, 4], [5, 4], [0, 0]], white: [[4, 4], [8, 8]] });
+
+  it("따낸 돌 0 / 0으로 시작하고 첫 수업 규칙과 목표가 다르다", () => {
+    const state = second();
+    expect(state.captured).toEqual({ user: 0, ai: 0 });
+    expect(SECOND_RULES.target).toBe(3);
+    expect(FIRST_RULES.target).toBe(1);
+    expect(SECOND_RULES.saveChance).toBeGreaterThan(FIRST_RULES.saveChance);
+  });
+
+  it("1개를 따내도 대국은 계속되고 따낸 개수와 안내가 남는다", () => {
+    const next = playUserMove(withBoard(atari()), p(4, 5));
+    expect(next.status).toBe("playing");
+    expect(next.captured.user).toBe(1);
+    expect(next.turn).toBe("white");
+    expect(next.feedback?.message).toContain("1 / 3");
+  });
+
+  it("누적 3개를 따내면 즉시 이기고, 한 수에 여러 개를 따내면 모두 센다", () => {
+    const two = createBoard(9, { black: [[4, 3], [3, 4], [5, 4], [0, 0]], white: [[4, 4], [8, 8]] });
+    const almost = playUserMove(withBoard(two, { captured: { user: 2, ai: 0 } }), p(4, 5));
+    expect(almost.status).toBe("won");
+    expect(almost.captured.user).toBe(3);
+
+    // 백 두 돌 (3,4),(4,4)이 숨구멍 (5,4) 하나만 남은 판: 한 수에 2개.
+    const board = createBoard(9, {
+      black: [[3, 3], [4, 3], [2, 4], [3, 5], [4, 5]],
+      white: [[3, 4], [4, 4]],
+    });
+    const multi = playUserMove(withBoard(board), p(5, 4));
+    expect(multi.captured.user).toBe(2);
+    expect(multi.status).toBe("playing");
+    const finished = playUserMove(withBoard(board, { captured: { user: 1, ai: 0 } }), p(5, 4));
+    expect(finished.captured.user).toBe(3);
+    expect(finished.status).toBe("won");
+  });
+
+  it("AI가 누적 3개를 따내면 즉시 진다", () => {
+    const board = createBoard(9, { white: [[4, 3], [3, 4], [5, 4]], black: [[4, 4]] });
+    const once = playAiMove(withBoard(board, { turn: "white" }), always(0.99));
+    expect(once.status).toBe("playing");
+    expect(once.captured.ai).toBe(1);
+    expect(once.feedback?.message).toContain("1 / 3");
+    const lost = playAiMove(withBoard(board, { turn: "white", captured: { user: 0, ai: 2 } }), always(0.99));
+    expect(lost.status).toBe("lost");
+  });
+
+  it("단수에 걸린 자기 돌을 75% 확률로 살린다", () => {
+    const board = createBoard(9, { black: [[4, 3], [3, 4], [5, 4], [0, 0]], white: [[4, 4]] });
+    expect(chooseAiMove(board, always(0.7), SECOND_RULES)).toBe(p(4, 5));
+    expect(chooseAiMove(board, always(0.7))).not.toBe(p(4, 5));
+    expect(chooseAiMove(board, always(0.9), SECOND_RULES)).not.toBe(p(4, 5));
+  });
+
+  it("따낸 수 안내가 칭찬보다 우선하고, 칭찬은 쿨다운을 지킨다", () => {
+    const pressBoard = createBoard(9, { black: [[3, 4], [5, 4], [0, 0]], white: [[4, 4]] });
+    const first = playUserMove(withBoard(pressBoard), p(4, 3));
+    expect(first.feedback).toEqual({ kind: "praise", message: expect.stringContaining("단수로 몰았어요") });
+    const again = playUserMove({ ...first, turn: "black", board: pressBoard }, p(4, 3));
+    expect(again.feedback).toBeNull();
   });
 });

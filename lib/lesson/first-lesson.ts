@@ -1,4 +1,8 @@
-import { createBoard, groupAt, neighbors, play, pointAt, type Board, type Point } from "@/lib/go/rules";
+import { createBoard, groupAt, neighbors, pointAt, type Board, type Point } from "@/lib/go/rules";
+import type { Problem } from "@/lib/lesson/problem";
+
+export { answerProblem, problemMessage, problemView, startProblem } from "@/lib/lesson/problem";
+export type { HintLevel, Problem, ProblemState, ProblemView } from "@/lib/lesson/problem";
 
 /** 첫 수업 "돌 따내기"의 내용: 규칙 5단계와 문제 3개. 7줄 판을 쓴다. */
 export const LESSON_SIZE = 7;
@@ -65,8 +69,6 @@ export function whiteReplyTo(board: Board, point: Point): Point {
   return neighbors(board.size, point).find((n) => board.cells[n] === null) ?? point;
 }
 
-export type Problem = { board: Board; answer: Point; firstHint: string };
-
 export const problems: Problem[] = [
   {
     board: createBoard(LESSON_SIZE, { black: [[2, 3], [3, 2], [4, 3]], white: [[3, 3]] }),
@@ -87,66 +89,3 @@ export const problems: Problem[] = [
     firstHint: "붙어 있는 백돌 두 개는 숨구멍을 함께 써요. 두 돌 둘레에서 비어 있는 자리를 세어 보세요.",
   },
 ];
-
-export type HintLevel = 0 | 1 | 2 | 3;
-
-export type ProblemState = {
-  problem: Problem;
-  board: Board;
-  hintLevel: HintLevel;
-  wrongAt: Point | null;
-  solved: boolean;
-};
-
-export function startProblem(problem: Problem): ProblemState {
-  return { problem, board: problem.board, hintLevel: 0, wrongAt: null, solved: false };
-}
-
-export function answerProblem(state: ProblemState, point: Point): ProblemState {
-  if (state.solved || state.board.cells[point] !== null) return state;
-  if (point === state.problem.answer) {
-    const result = play(state.board, point, "black");
-    if (!result.ok) return state;
-    return { ...state, board: result.board, wrongAt: null, solved: true };
-  }
-  const hintLevel = Math.min(3, state.hintLevel + 1) as HintLevel;
-  return { ...state, hintLevel, wrongAt: point };
-}
-
-export type ProblemView = {
-  /** Stones to ring: the group to capture. */
-  highlight: Point[];
-  /** Intersections shaded as "look around here". */
-  area: Point[];
-  /** The answer intersection, shown only at the last hint level. */
-  answer: Point | null;
-  wrongAt: Point | null;
-};
-
-export function problemView(state: ProblemState): ProblemView {
-  const { problem, hintLevel, solved } = state;
-  if (solved) return { highlight: [], area: [], answer: null, wrongAt: null };
-  const target = problem.board.cells.indexOf("white");
-  const highlight = hintLevel >= 1 ? groupAt(problem.board, target).stones : [];
-  const area =
-    hintLevel === 2
-      ? [problem.answer, ...neighbors(problem.board.size, problem.answer).filter((n) => problem.board.cells[n] === null)]
-      : [];
-  return { highlight, area, answer: hintLevel === 3 ? problem.answer : null, wrongAt: state.wrongAt };
-}
-
-export function problemMessage(state: ProblemState): { tone: "info" | "hint" | "good"; text: string } {
-  if (state.solved) {
-    return { tone: "good", text: state.hintLevel === 0 ? "정답이에요! 한 번에 맞혔어요." : "정답이에요! 백돌을 따냈어요." };
-  }
-  switch (state.hintLevel) {
-    case 0:
-      return { tone: "info", text: "빈 교차점을 눌러 흑돌을 놓아 보세요." };
-    case 1:
-      return { tone: "hint", text: `아쉬워요. 힌트: ${state.problem.firstHint}` };
-    case 2:
-      return { tone: "hint", text: "힌트: 빈 숨구멍은 딱 하나예요. 노랗게 표시된 근처를 살펴보세요." };
-    case 3:
-      return { tone: "hint", text: "여기예요. 파란 점선 자리에 직접 놓아 보세요." };
-  }
-}

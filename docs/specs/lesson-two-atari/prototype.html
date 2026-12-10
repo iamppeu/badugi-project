@@ -1,0 +1,743 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied from app/globals.css (font: system stack substitutes Geist) ── */
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+    --font: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product styles ── */
+  .page { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 8px }
+  .eyebrow { font-size: 13px; color: var(--muted-foreground); margin: 0 }
+  h1 { font-size: 22px; line-height: 1.35; margin: 0; font-weight: 700 }
+  h2 { font-size: 18px; line-height: 1.4; margin: 0; font-weight: 600 }
+  p { margin: 0; line-height: 1.6; font-size: 15px }
+  .muted { color: var(--muted-foreground); font-size: 14px }
+  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border);
+          border-radius: calc(var(--radius) * 1.4); padding: 16px; display: flex; flex-direction: column; gap: 12px }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px;
+         border-radius: calc(var(--radius) * 0.8); font: 600 15px/1 var(--font); cursor: pointer;
+         border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); text-decoration: none }
+  .btn[disabled] { opacity: .45; cursor: not-allowed }
+  .btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border) }
+  .btn.ghost { background: transparent; color: var(--foreground) }
+  .btn.block { width: 100% }
+  .row { display: flex; gap: 8px; align-items: center }
+  .row.between { justify-content: space-between }
+  .progress { height: 6px; border-radius: 99px; background: var(--muted); overflow: hidden }
+  .progress > i { display: block; height: 100%; background: var(--primary); transition: width .3s }
+  .alert { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; font-size: 15px; line-height: 1.55;
+           background: var(--card); display: flex; gap: 10px; align-items: flex-start; min-height: 48px }
+  .alert .ico { flex: none; width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+                background: var(--muted); color: var(--foreground) }
+  .alert.hint .ico { background: oklch(0.92 0.08 85); color: oklch(0.35 0.08 70) }
+  .alert.good .ico { background: oklch(0.92 0.08 150); color: oklch(0.35 0.1 150) }
+  .alert.warn .ico { background: oklch(0.93 0.06 27); color: var(--destructive) }
+  .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; font-weight: 600;
+           background: var(--secondary); color: var(--secondary-foreground) }
+  .list { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 15px }
+  .sticky-cta { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--background) 30%) }
+
+  /* go board: custom core surface */
+  .board-wrap { width: 100%; max-width: 420px; margin: 0 auto }
+  .board { width: 100%; height: auto; display: block; touch-action: manipulation; user-select: none }
+  .board .wood { fill: oklch(0.82 0.09 75) }
+  .board .grid { stroke: oklch(0.32 0.04 60); stroke-width: 1.2 }
+  .board .star { fill: oklch(0.32 0.04 60) }
+  .board .b { fill: oklch(0.18 0 0) }
+  .board .w { fill: oklch(0.98 0 0); stroke: oklch(0.45 0 0); stroke-width: 1 }
+  .board .lib { fill: oklch(0.62 0.17 150); opacity: .85 }
+  .board .ring { fill: none; stroke: oklch(0.65 0.2 40); stroke-width: 3.5 }
+  .board .ring.warn { stroke: var(--destructive) }
+  .board .area { fill: oklch(0.95 0.12 95); opacity: .55 }
+  .board .answer { fill: none; stroke: oklch(0.55 0.2 260); stroke-width: 3.5; stroke-dasharray: 5 4 }
+  .board .cross { stroke: var(--destructive); stroke-width: 3; stroke-linecap: round }
+  .board .last { fill: none; stroke: oklch(0.65 0.2 40); stroke-width: 2.5 }
+  .board .ghost { opacity: .35 }
+  .board .hit { fill: transparent; cursor: pointer }
+  .turn { font-size: 14px; font-weight: 600 }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 99px; vertical-align: -1px; margin-right: 4px }
+  .score { font-size: 14px; color: var(--muted-foreground) } .score b { color: var(--foreground) }
+  .dot.b { background: oklch(0.18 0 0) } .dot.w { background: #fff; border: 1px solid #888 }
+</style>
+
+<body class="sh-vp-390">
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+
+  <!-- 처음 연 사용자: 지금과 같은 시작 화면 -->
+  <section data-screen="home" data-title="시작 (처음)">
+    <div class="page">
+      <p class="eyebrow">바둑 첫걸음</p>
+      <h1>바둑을 처음 배우시나요?<br>규칙 하나부터 시작해요.</h1>
+      <div class="card" data-component="Card">
+        <div class="row between"><h2>첫 수업: 돌 따내기</h2><span class="badge" data-component="Badge">약 10분</span></div>
+        <ol class="list">
+          <li>규칙 배우기 · 5단계</li>
+          <li>문제 풀기 · 3문제</li>
+          <li>AI와 9줄 판 대국 · 먼저 따내면 승리</li>
+        </ol>
+        <p class="muted">막히면 언제든 힌트가 나와요.</p>
+      </div>
+      <a class="btn block" data-component="Button" href="#l1-done">수업 시작하기</a>
+      <p class="muted">(프로토타입: 첫 수업 화면은 기존과 같아 생략하고, 완료 화면으로 바로 갑니다.)</p>
+    </div>
+  </section>
+
+  <!-- 첫 수업 완료: 두 번째 수업으로 바로 이어 가기 -->
+  <section data-screen="l1-done" data-title="첫 수업 완료">
+    <div class="page">
+      <p class="eyebrow">첫 수업 완료</p>
+      <h1>돌 따내기를 배웠어요!</h1>
+      <div class="card" data-component="Card">
+        <ol class="list">
+          <li>돌 옆의 빈 자리가 숨구멍이에요.</li>
+          <li>숨구멍을 모두 막으면 돌을 따내요.</li>
+          <li>AI와 대국해서 먼저 돌을 따냈어요.</li>
+        </ol>
+      </div>
+      <div class="alert good" data-component="Alert"><span class="ico">✓</span><span>오늘 10분, 바둑 9줄 판에서 첫 승리를 거뒀어요.</span></div>
+      <div class="card" data-component="Card">
+        <div class="row between"><h2>다음 수업: 단수와 살리기</h2><span class="badge" data-component="Badge">2 / 10</span></div>
+        <p class="muted">지금 바로 이어 해도 되고, 다음에 열면 복습부터 시작해요.</p>
+      </div>
+      <a class="btn block" data-component="Button" href="#l2-lesson" onclick="L2Lesson.reset()">두 번째 수업 바로 시작</a>
+      <a class="btn block outline" data-component="Button" href="#return">다음에 할게요</a>
+    </div>
+  </section>
+
+  <!-- 다시 연 사용자 -->
+  <section data-screen="return" data-title="시작 (다시 왔을 때)" data-states="두 수업 마침">
+    <div class="page">
+      <p class="eyebrow">바둑 첫걸음</p>
+      <div data-when="Default" class="page" style="padding:0">
+        <h1>다시 오셨네요!<br>오늘은 두 번째 수업이에요.</h1>
+        <div class="card" data-component="Card">
+          <div class="row between"><h2>두 번째 수업: 단수와 살리기</h2><span class="badge" data-component="Badge">2 / 10</span></div>
+          <ol class="list">
+            <li>지난 수업 복습 · 2문제</li>
+            <li>규칙 배우기 · 5단계</li>
+            <li>문제 풀기 · 3문제</li>
+            <li>AI와 9줄 판 대국 · 먼저 3개 따내면 승리</li>
+          </ol>
+        </div>
+        <a class="btn block" data-component="Button" href="#review" onclick="Review.start(1)">복습하고 시작하기</a>
+      </div>
+      <div data-when="두 수업 마침" class="page" style="padding:0">
+        <h1>다시 오셨네요!<br>지난 수업을 복습해 봐요.</h1>
+        <div class="card" data-component="Card">
+          <div class="row between"><h2>복습: 단수와 살리기</h2><span class="badge" data-component="Badge">2문제</span></div>
+          <p class="muted">세 번째 수업은 준비 중이에요.</p>
+        </div>
+        <a class="btn block" data-component="Button" href="#review" onclick="Review.start(2)">복습하기</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 복습 -->
+  <section data-screen="review" data-title="복습">
+    <div class="page">
+      <div class="row between"><p class="eyebrow" id="rv-label">복습 · 돌 따내기</p><span class="muted" id="rv-count"></span></div>
+      <div class="progress" data-component="Progress"><i id="rv-bar"></i></div>
+      <div class="alert" data-component="Alert"><span class="ico">i</span><span id="rv-summary"></span></div>
+      <h2 id="rv-q"></h2>
+      <div class="board-wrap" id="rv-board"></div>
+      <div class="alert" data-component="Alert" id="rv-msg"></div>
+      <div class="sticky-cta" id="rv-cta" hidden>
+        <button class="btn block" data-component="Button" id="rv-next">다음 문제</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 두 번째 수업: 규칙 -->
+  <section data-screen="l2-lesson" data-title="규칙 배우기 (수업 2)">
+    <div class="page">
+      <div class="row between"><p class="eyebrow">규칙 배우기 · 단수와 살리기</p><span class="muted" id="l2-count"></span></div>
+      <div class="progress" data-component="Progress"><i id="l2-bar"></i></div>
+      <h2 id="l2-title"></h2>
+      <p id="l2-text"></p>
+      <div class="board-wrap" id="l2-board"></div>
+      <div class="alert" data-component="Alert" id="l2-msg" hidden></div>
+      <div class="row sticky-cta">
+        <button class="btn outline" data-component="Button" id="l2-prev">이전</button>
+        <button class="btn outline" data-component="Button" id="l2-watch" hidden>백의 다음 수 보기</button>
+        <button class="btn" style="flex:1" data-component="Button" id="l2-next">다음</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 두 번째 수업: 문제 -->
+  <section data-screen="l2-problems" data-title="문제 풀기 (수업 2)">
+    <div class="page">
+      <div class="row between"><p class="eyebrow">문제 풀기 · 단수와 살리기</p><span class="muted" id="p2-count"></span></div>
+      <div class="progress" data-component="Progress"><i id="p2-bar"></i></div>
+      <h2 id="p2-q"></h2>
+      <div class="board-wrap" id="p2-board"></div>
+      <div class="alert" data-component="Alert" id="p2-msg"></div>
+      <div class="sticky-cta" id="p2-cta" hidden>
+        <button class="btn block" data-component="Button" id="p2-next">다음 문제</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 두 번째 수업: 대국 -->
+  <section data-screen="l2-game" data-title="대국 (수업 2)" data-states="이김,짐">
+    <div class="page">
+      <p class="eyebrow">9줄 판 따내기 대국 · 먼저 3개 따내면 승리</p>
+      <div class="row between">
+        <span class="turn" id="g2-turn"></span>
+        <button class="btn outline" data-component="Button" id="g2-hint">힌트</button>
+      </div>
+      <div class="row between score" data-component="new:CaptureScore">
+        <span><span class="dot b"></span>내가 따낸 돌 <b id="g2-mine">0</b> / 3</span>
+        <span><span class="dot w"></span>백이 따낸 돌 <b id="g2-ai">0</b> / 3</span>
+      </div>
+      <div class="board-wrap" id="g2-board"></div>
+      <div class="alert" data-component="Alert" id="g2-msg"></div>
+      <div class="card" data-component="Card" data-when="이김">
+        <h2>백돌을 먼저 3개 따냈어요! 두 번째 수업을 통과했어요.</h2>
+        <p>단수를 치고, 위험한 돌은 살리면서 이겼어요. 정말 잘했어요.</p>
+        <a class="btn block" data-component="Button" href="#l2-done">수업 마치기</a>
+      </div>
+      <div class="card" data-component="Card" data-when="짐">
+        <h2>백이 먼저 흑돌을 3개 따냈어요.</h2>
+        <p class="muted">단수에 걸린 내 돌은 달아나거나 이어서 살릴 수 있어요. 헷갈리면 힌트를 눌러 보세요.</p>
+        <button class="btn block" data-component="Button" onclick="Game2.reset()">다시 두기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 두 번째 수업 완료 -->
+  <section data-screen="l2-done" data-title="두 번째 수업 완료">
+    <div class="page">
+      <p class="eyebrow">두 번째 수업 완료</p>
+      <h1>단수와 살리기를 배웠어요!</h1>
+      <div class="card" data-component="Card">
+        <ol class="list">
+          <li>숨구멍이 하나 남은 돌은 단수에 걸린 거예요.</li>
+          <li>단수에 걸린 내 돌은 달아나거나 이어서 살려요.</li>
+          <li>AI와 대국해서 먼저 돌 3개를 따냈어요.</li>
+        </ol>
+      </div>
+      <div class="alert good" data-component="Alert"><span class="ico">✓</span><span>두 번째 수업까지 마쳤어요. 이제 10개 수업 중 2개를 끝냈어요.</span></div>
+      <div class="card" data-component="Card">
+        <div class="row between"><h2>다음 수업: 둘 수 없는 자리</h2><span class="badge" data-component="Badge">준비 중</span></div>
+        <p class="muted">세 번째 수업은 아직 준비 중이에요. 다음에 열면 이번 수업을 복습할 수 있어요.</p>
+      </div>
+      <a class="btn block outline" data-component="Button" href="#return" onclick="setTimeout(()=>prototypeShell.setState('두 수업 마침'))">처음으로</a>
+    </div>
+  </section>
+
+  <!-- 다음 수업 준비 중 (두 수업을 마친 사용자가 복습을 끝낸 뒤) -->
+  <section data-screen="coming" data-title="다음 수업 준비 중">
+    <div class="page">
+      <p class="eyebrow">복습 완료</p>
+      <h1>복습을 마쳤어요!</h1>
+      <div class="card" data-component="Card">
+        <div class="row between"><h2>세 번째 수업: 둘 수 없는 자리</h2><span class="badge" data-component="Badge">준비 중</span></div>
+        <p class="muted">다음 수업이 준비되면 여기서 바로 이어서 시작해요.</p>
+      </div>
+      <a class="btn block outline" data-component="Button" href="#return" onclick="setTimeout(()=>prototypeShell.setState('두 수업 마침'))">처음으로</a>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* ───────── go rules ───────── */
+const Go = {
+  nb(i, n) { const x = i % n, y = (i / n) | 0, r = [];
+    if (x > 0) r.push(i - 1); if (x < n - 1) r.push(i + 1);
+    if (y > 0) r.push(i - n); if (y < n - 1) r.push(i + n); return r; },
+  group(b, n, i) { const c = b[i], seen = new Set([i]), libs = new Set(), st = [i];
+    while (st.length) { const j = st.pop();
+      for (const k of Go.nb(j, n)) { if (b[k] === 0) libs.add(k);
+        else if (b[k] === c && !seen.has(k)) { seen.add(k); st.push(k); } } }
+    return { stones: [...seen], libs: [...libs] }; },
+  groups(b, n, color) { const done = new Set(), out = [];
+    b.forEach((c, i) => { if (c === color && !done.has(i)) { const g = Go.group(b, n, i); g.stones.forEach(s => done.add(s)); out.push(g); } });
+    return out; },
+  play(b, n, i, color) {
+    if (b[i] !== 0) return { ok: false, reason: 'occupied' };
+    const nb = b.slice(); nb[i] = color; const opp = 3 - color; let captured = [];
+    for (const k of Go.nb(i, n)) if (nb[k] === opp) { const g = Go.group(nb, n, k);
+      if (g.libs.length === 0) { g.stones.forEach(s => nb[s] = 0); captured = captured.concat(g.stones); } }
+    if (!captured.length && Go.group(nb, n, i).libs.length === 0) return { ok: false, reason: 'suicide' };
+    return { ok: true, board: nb, captured };
+  }
+};
+const at = (n, x, y) => y * n + x;
+const mk = (n, black = [], white = []) => { const b = Array(n * n).fill(0);
+  black.forEach(([x, y]) => b[at(n, x, y)] = 1); white.forEach(([x, y]) => b[at(n, x, y)] = 2); return b; };
+
+/* ───────── board renderer ───────── */
+function drawBoard(el, n, b, o = {}) {
+  const s = 40, pad = 22, W = pad * 2 + s * (n - 1), P = i => [pad + (i % n) * s, pad + ((i / n) | 0) * s];
+  let h = `<svg class="board" viewBox="0 0 ${W} ${W}" role="img" aria-label="${n}줄 바둑판" data-component="new:GoBoard">`;
+  h += `<rect class="wood" x="0" y="0" width="${W}" height="${W}" rx="8"/>`;
+  (o.area || []).forEach(i => { const [x, y] = P(i); h += `<rect class="area" x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}"/>`; });
+  for (let k = 0; k < n; k++) { const v = pad + k * s;
+    h += `<line class="grid" x1="${pad}" y1="${v}" x2="${W - pad}" y2="${v}"/><line class="grid" x1="${v}" y1="${pad}" x2="${v}" y2="${W - pad}"/>`; }
+  if (n === 9) [[2, 2], [6, 2], [4, 4], [2, 6], [6, 6]].forEach(([x, y]) => { const [cx, cy] = P(at(n, x, y)); h += `<circle class="star" cx="${cx}" cy="${cy}" r="3.5"/>`; });
+  b.forEach((c, i) => { if (!c) return; const [x, y] = P(i); h += `<circle class="${c === 1 ? 'b' : 'w'}" cx="${x}" cy="${y}" r="17.5"/>`; });
+  (o.ghost || []).forEach(([i, c]) => { const [x, y] = P(i); h += `<circle class="${c === 1 ? 'b' : 'w'} ghost" cx="${x}" cy="${y}" r="17.5"/>`; });
+  if (o.last != null && b[o.last]) { const [x, y] = P(o.last); h += `<circle class="last" cx="${x}" cy="${y}" r="7"/>`; }
+  (o.libs || []).forEach(i => { const [x, y] = P(i); h += `<circle class="lib" cx="${x}" cy="${y}" r="7"/>`; });
+  (o.ring || []).forEach(i => { const [x, y] = P(i); h += `<circle class="ring" cx="${x}" cy="${y}" r="20"/>`; });
+  (o.warn || []).forEach(i => { const [x, y] = P(i); h += `<circle class="ring warn" cx="${x}" cy="${y}" r="20"/>`; });
+  if (o.answer != null) { const [x, y] = P(o.answer); h += `<circle class="answer" cx="${x}" cy="${y}" r="16"/>`; }
+  if (o.cross != null) { const [x, y] = P(o.cross); h += `<path class="cross" d="M${x - 9} ${y - 9}L${x + 9} ${y + 9}M${x + 9} ${y - 9}L${x - 9} ${y + 9}"/>`; }
+  if (o.onTap) for (let i = 0; i < n * n; i++) { const [x, y] = P(i);
+    h += `<rect class="hit" data-i="${i}" x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" aria-label="${(i % n) + 1}열 ${((i / n) | 0) + 1}행"/>`; }
+  el.innerHTML = h + '</svg>';
+  if (o.onTap) el.querySelectorAll('.hit').forEach(r => r.addEventListener('click', () => o.onTap(+r.dataset.i)));
+}
+function msg(el, kind, text) {
+  const ico = { hint: '?', good: '✓', warn: '!', info: 'i' }[kind] || 'i';
+  el.className = 'alert ' + kind; el.hidden = !text;
+  el.innerHTML = text ? `<span class="ico">${ico}</span><span>${text}</span>` : '';
+}
+
+/* ───────── problem sets (shared by review and lesson problems) ───────── */
+const L1_PROBLEMS = [
+  { q: '백돌을 따내려면 어디에 둘까요?', black: [[0, 2], [1, 3]], white: [[0, 3]], ans: [0, 4], focus: [0, 3],
+    h1: '판 가장자리에 있는 돌은 바깥쪽에 숨구멍이 없어요. 이 백돌에게 남은 빈 숨구멍을 세어 보세요.' },
+  { q: '백돌을 따내려면 어디에 둘까요?', black: [[2, 3], [5, 3], [3, 2], [4, 2], [3, 4]], white: [[3, 3], [4, 3]], ans: [4, 4], focus: [3, 3],
+    h1: '붙어 있는 백돌 두 개는 숨구멍을 함께 써요. 두 돌 둘레에서 비어 있는 자리를 세어 보세요.' }
+];
+const L2_PROBLEMS = [
+  { q: '단수에 걸린 흑돌을 살리려면 어디에 둘까요?', black: [[3, 3]], white: [[2, 3], [4, 3], [3, 2], [3, 5]], ans: [3, 4], focus: [3, 3],
+    h1: '표시한 흑돌은 숨구멍이 하나뿐이에요. 남은 숨구멍 쪽으로 달아나면 숨구멍이 늘어나요.' },
+  { q: '흑돌 하나를 살릴 수 있어요. 어디에 둘까요?', black: [[1, 1], [5, 5]], white: [[0, 1], [1, 0], [2, 1], [6, 5], [5, 6], [4, 5], [4, 4], [6, 4]], ans: [1, 2], focus: [[1, 1], [5, 5]],
+    h1: '두 흑돌 모두 단수예요. 달아난 뒤에도 숨구멍이 둘 이상 남는 쪽은 어디인지 세어 보세요.', area2: [[1, 2], [0, 2], [2, 2], [1, 3]] },
+  { q: '흑돌이 단수예요. 어떻게 살릴까요?', black: [[3, 3], [5, 3], [4, 2]], white: [[2, 3], [3, 2], [4, 3], [2, 4], [3, 5]], ans: [4, 4], focus: [4, 3],
+    h1: '달아나도 다시 단수가 돼요. 흑돌 옆의 백돌도 숨구멍이 몇 개인지 살펴보세요.' }
+];
+const SUMMARY = {
+  1: '지난 수업: 숨구멍을 모두 막으면 돌을 따내요.',
+  2: '지난 수업: 단수에 걸린 내 돌은 달아나거나 이어서 살려요.'
+};
+
+function ProblemRunner(ids, onDone) {
+  const n = 7, el = id => document.getElementById(id);
+  let list = [], idx = 0, tries = 0, b, solved = false;
+  const P = () => list[idx];
+  function render(extra = {}) {
+    const p = P(), ans = at(n, ...p.ans), start = mk(n, p.black, p.white), focus = (Array.isArray(p.focus[0]) ? p.focus : [p.focus]).flatMap(f => Go.group(start, n, at(n, ...f)).stones);
+    el(ids.count).textContent = `${idx + 1} / ${list.length}`;
+    el(ids.bar).style.width = `${(idx + (solved ? 1 : 0)) / list.length * 100}%`;
+    el(ids.q).textContent = p.q;
+    const o = { onTap: solved ? null : tap, cross: extra.cross, last: extra.last };
+    if (!solved && tries >= 1) o.ring = focus;
+    if (!solved && tries === 2) o.area = (p.area2 || [p.ans, ...Go.nb(ans, n).map(i => [i % n, (i / n) | 0])]).map(([x, y]) => at(n, x, y)).filter(i => !b[i]);
+    if (!solved && tries >= 3) o.answer = ans;
+    drawBoard(el(ids.board), n, b, o);
+    el(ids.cta).hidden = !solved;
+    el(ids.next).textContent = idx === list.length - 1 ? ids.lastLabel : '다음 문제';
+  }
+  function hintText() {
+    if (tries === 0) return ['info', '빈 교차점을 눌러 흑돌을 놓아 보세요.'];
+    if (tries === 1) return ['hint', '아쉬워요. 힌트: ' + P().h1];
+    if (tries === 2) return ['hint', '힌트: 노랗게 표시된 근처를 살펴보세요.'];
+    return ['hint', '여기예요. 파란 점선 자리에 직접 놓아 보세요.'];
+  }
+  function tap(i) {
+    if (b[i]) return;
+    if (i === at(n, ...P().ans)) { const r = Go.play(b, n, i, 1); b = r.board; solved = true; render({ last: i });
+      msg(el(ids.msg), 'good', tries === 0 ? '정답이에요! 한 번에 맞혔어요.' : '정답이에요!'); return; }
+    if (tries < 3) tries++;
+    render({ cross: i }); msg(el(ids.msg), ...hintText());
+  }
+  function load(k) { idx = k; tries = 0; solved = false; b = mk(n, P().black, P().white); render(); msg(el(ids.msg), ...hintText()); }
+  el(ids.next).onclick = () => { if (idx < list.length - 1) load(idx + 1); else onDone(); };
+  return { start(problems) { list = problems; load(0); } };
+}
+
+const Review = (() => {
+  let from = 1;
+  const runner = ProblemRunner({ count: 'rv-count', bar: 'rv-bar', q: 'rv-q', board: 'rv-board', msg: 'rv-msg', cta: 'rv-cta', next: 'rv-next', get lastLabel() { return from === 1 ? '두 번째 수업 시작하기' : '복습 마치기'; } },
+    () => { if (from === 1) { L2Lesson.reset(); location.hash = 'l2-lesson'; } else location.hash = 'coming'; });
+  return { start(k) { from = k;
+    document.getElementById('rv-label').textContent = k === 1 ? '복습 · 돌 따내기' : '복습 · 단수와 살리기';
+    document.getElementById('rv-summary').textContent = SUMMARY[k];
+    runner.start(k === 1 ? L1_PROBLEMS : L2_PROBLEMS.slice(1)); } };
+})();
+
+const Problems2 = ProblemRunner({ count: 'p2-count', bar: 'p2-bar', q: 'p2-q', board: 'p2-board', msg: 'p2-msg', cta: 'p2-cta', next: 'p2-next', lastLabel: '대국하러 가기' },
+  () => { Game2.reset(); location.hash = 'l2-game'; });
+
+/* ───────── lesson 2 rules ───────── */
+const L2Lesson = (() => {
+  const n = 7, el = id => document.getElementById(id);
+  let step = 0, st = {};
+  const libsOf = (b, x, y) => Go.group(b, n, at(n, x, y)).libs;
+  const steps = [
+    { title: '숨구멍이 하나 남으면 "단수"예요',
+      text: '숨구멍이 하나만 남은 돌을 "단수에 걸렸다"고 해요. 왼쪽 백돌도, 오른쪽 흑돌도 단수예요. 초록 점이 남은 숨구멍이에요.',
+      init() { st.b = mk(n, [[0, 3], [1, 2], [1, 4], [5, 3]], [[1, 3], [6, 3], [5, 2], [5, 4]]); st.libs = [...libsOf(st.b, 1, 3), ...libsOf(st.b, 5, 3)]; }, ready: () => true },
+    { title: '단수에 걸린 돌은 위험해요',
+      text: '흑돌이 단수예요. 그냥 두면 백이 마지막 숨구멍을 막아 따내 버려요. 백의 다음 수를 보세요.',
+      init() { st.b = mk(n, [[3, 3]], [[2, 3], [3, 2], [4, 3]]); st.libs = libsOf(st.b, 3, 3); st.watched = false; },
+      watch() { const r = Go.play(st.b, n, at(n, 3, 4), 2); st.b = r.board; st.libs = []; st.last = at(n, 3, 4); st.watched = true;
+        render('warn', '백이 마지막 숨구멍을 막아서 흑돌이 따내졌어요. 단수가 되면 바로 살려야 해요.'); },
+      ready: () => st.watched },
+    { title: '달아나서 살려요',
+      text: '단수에 걸린 흑돌의 남은 숨구멍 자리에 흑돌을 이어 놓으면, 덩어리가 커지면서 숨구멍이 늘어나요. 초록 점에 놓아 보세요.',
+      init() { st.b = mk(n, [[3, 3]], [[2, 3], [3, 2], [4, 3]]); st.libs = libsOf(st.b, 3, 3); st.done = false; },
+      tap(i) { if (st.done) return; if (i !== at(n, 3, 4)) return render('hint', '초록 점이 있는 자리를 눌러 보세요.');
+        st.b = Go.play(st.b, n, i, 1).board; st.last = i; st.done = true; st.libs = libsOf(st.b, 3, 3);
+        render('good', `살았어요! 숨구멍이 1개에서 ${st.libs.length}개로 늘었어요.`); },
+      ready: () => st.done },
+    { title: '내 돌과 이어서 살려요',
+      text: '왼쪽 흑돌이 단수예요. 남은 숨구멍에 놓으면 오른쪽 흑돌과 한 덩어리가 되어 숨구멍을 함께 써요. 초록 점에 놓아 보세요.',
+      init() { st.b = mk(n, [[2, 3], [4, 3]], [[1, 3], [2, 2], [2, 4]]); st.libs = libsOf(st.b, 2, 3); st.done = false; },
+      tap(i) { if (st.done) return; if (i !== at(n, 3, 3)) return render('hint', '초록 점이 있는 자리를 눌러 보세요.');
+        st.b = Go.play(st.b, n, i, 1).board; st.last = i; st.done = true; st.libs = libsOf(st.b, 3, 3);
+        render('good', `이어졌어요! 세 돌이 숨구멍 ${st.libs.length}개를 함께 써요.`); },
+      ready: () => st.done },
+    { title: '이번엔 백돌을 단수로 몰아 봐요',
+      text: '백돌의 숨구멍이 2개 남았어요. 하나를 막으면 백돌이 단수에 걸려요. 초록 점 중 하나에 놓아 보세요.',
+      init() { st.b = mk(n, [[2, 3], [3, 2]], [[3, 3]]); st.libs = libsOf(st.b, 3, 3); st.done = false; },
+      tap(i) { if (st.done) return; if (!st.libs.includes(i)) return render('hint', '초록 점이 있는 자리를 눌러 보세요.');
+        st.b = Go.play(st.b, n, i, 1).board; st.last = i; st.done = true; st.libs = libsOf(st.b, 3, 3);
+        render('good', '단수예요! 이걸 "단수 친다"고 해요. 이제 문제로 연습해 봐요.'); },
+      ready: () => st.done }
+  ];
+  function render(kind, text) {
+    const s = steps[step];
+    el('l2-count').textContent = `${step + 1} / ${steps.length}`;
+    el('l2-bar').style.width = `${(step + 1) / steps.length * 100}%`;
+    el('l2-title').textContent = s.title; el('l2-text').textContent = s.text;
+    drawBoard(el('l2-board'), n, st.b, { libs: st.libs, last: st.last, onTap: s.tap ? i => s.tap(i) : null });
+    msg(el('l2-msg'), kind || 'info', text || '');
+    el('l2-watch').hidden = !s.watch || st.watched;
+    el('l2-prev').disabled = step === 0;
+    el('l2-next').disabled = !s.ready();
+    el('l2-next').textContent = step === steps.length - 1 ? '문제 풀러 가기' : '다음';
+  }
+  function go(k) { step = k; st = { last: null }; steps[step].init(); render(); }
+  el('l2-watch').onclick = () => steps[step].watch();
+  el('l2-prev').onclick = () => step > 0 && go(step - 1);
+  el('l2-next').onclick = () => { if (step < steps.length - 1) go(step + 1); else { Problems2.start(L2_PROBLEMS); location.hash = 'l2-problems'; } };
+  return { reset: () => go(0) };
+})();
+
+/* ───────── lesson 2 game: first to 3 captured stones ───────── */
+const Game2 = (() => {
+  const n = 9, TARGET = 3, SAVE = 0.75, PRESS = 0.7, el = id => document.getElementById(id);
+  let b, over, thinking, moves, lastPraise, last, view = {}, mine, theirs;
+  const legal = (bd, c) => bd.map((v, i) => i).filter(i => !bd[i] && Go.play(bd, n, i, c).ok);
+  function aiMove() {
+    const opts = legal(b, 2); if (!opts.length) return null;
+    for (const i of opts) if (Go.play(b, n, i, 2).captured.length) return i;
+    if (Math.random() < SAVE) for (const g of Go.groups(b, n, 2)) if (g.libs.length === 1) {
+      const i = g.libs[0], r = Go.play(b, n, i, 2); if (r.ok && Go.group(r.board, n, i).libs.length >= 2) return i; }
+    if (Math.random() < PRESS) for (const g of Go.groups(b, n, 1).sort((a, c) => a.libs.length - c.libs.length)) if (g.libs.length === 2)
+      for (const i of g.libs) { const r = Go.play(b, n, i, 2); if (r.ok && Go.group(r.board, n, i).libs.length >= 2) return i; }
+    const near = opts.filter(i => Go.nb(i, n).some(k => b[k]) || Math.abs(i % n - 4) + Math.abs(((i / n) | 0) - 4) <= 2);
+    const safe = (near.length ? near : opts).filter(i => Go.group(Go.play(b, n, i, 2).board, n, i).libs.length >= 2);
+    const pool = safe.length ? safe : opts; return pool[(Math.random() * pool.length) | 0];
+  }
+  function render() {
+    drawBoard(el('g2-board'), n, b, { ...view, last, onTap: over || thinking ? null : tap });
+    el('g2-turn').innerHTML = over ? '대국 끝' : thinking ? '<span class="dot w"></span>백(AI)이 생각 중…' : '<span class="dot b"></span>내 차례예요 (흑)';
+    el('g2-hint').disabled = !!over || thinking;
+    el('g2-mine').textContent = mine; el('g2-ai').textContent = theirs;
+  }
+  function end(win) { over = true; view = {}; render(); msg(el('g2-msg'), win ? 'good' : 'warn', win ? '3개를 먼저 따냈어요!' : '흑돌 3개가 따내졌어요.'); prototypeShell.setState(win ? '이김' : '짐'); }
+  function praise(text) { if (lastPraise !== null && moves - lastPraise <= 3) return; lastPraise = moves; msg(el('g2-msg'), 'good', text); }
+  function tap(i) {
+    if (b[i]) return;
+    const before = Go.groups(b, n, 1).filter(g => g.libs.length === 1).flatMap(g => g.stones);
+    const r = Go.play(b, n, i, 1);
+    if (!r.ok) { view = {}; render(); msg(el('g2-msg'), 'warn', '숨구멍이 하나도 없는 자리에는 둘 수 없어요. 다른 곳에 놓아 보세요.'); return; }
+    b = r.board; last = i; moves++; view = {}; mine += r.captured.length;
+    msg(el('g2-msg'), 'info', r.captured.length ? `백돌 ${r.captured.length}개를 따냈어요! (${mine} / ${TARGET})` : '');
+    if (mine >= TARGET) { render(); return end(true); }
+    const g = Go.group(b, n, i);
+    if (before.some(s => g.stones.includes(s)) && g.libs.length >= 2) praise('잘하고 있어요! 단수에 걸린 돌을 살렸어요.');
+    else if (Go.nb(i, n).some(k => b[k] === 2 && Go.group(b, n, k).libs.length === 1)) praise('좋아요! 백돌을 단수로 몰았어요.');
+    thinking = true; render();
+    setTimeout(() => {
+      const m = aiMove(); thinking = false;
+      if (m == null) return render();
+      const ar = Go.play(b, n, m, 2); b = ar.board; last = m; theirs += ar.captured.length;
+      if (ar.captured.length) msg(el('g2-msg'), 'warn', `흑돌 ${ar.captured.length}개가 따내졌어요. (${theirs} / ${TARGET})`);
+      if (theirs >= TARGET) { render(); return end(false); }
+      render();
+    }, 650);
+  }
+  function hint() {
+    const wA = Go.groups(b, n, 2).filter(g => g.libs.length === 1), bA = Go.groups(b, n, 1).filter(g => g.libs.length === 1);
+    const ws = Go.groups(b, n, 2).sort((a, c) => a.libs.length - c.libs.length);
+    if (wA.length) { view = { ring: wA[0].stones }; render(); msg(el('g2-msg'), 'hint', '힌트: 단수에 걸린 백돌이 있어요. 표시한 돌을 살펴보세요.'); }
+    else if (bA.length) { view = { warn: bA[0].stones }; render(); msg(el('g2-msg'), 'warn', '힌트: 이 흑돌이 단수예요. 달아나거나 이어서 살려 보세요.'); }
+    else if (ws.length) { view = { ring: ws[0].stones }; render(); msg(el('g2-msg'), 'hint', `힌트: 이 백돌은 숨구멍이 ${ws[0].libs.length}개예요. 하나씩 줄여 단수로 몰아 보세요.`); }
+    else msg(el('g2-msg'), 'hint', '힌트: 먼저 판 가운데쯤 아무 곳에나 한 수 두어 보세요.');
+  }
+  function reset() { b = mk(n); over = false; thinking = false; moves = 0; lastPraise = null; last = null; view = {}; mine = 0; theirs = 0;
+    prototypeShell.setState('Default'); render(); msg(el('g2-msg'), 'info', '흑인 내가 먼저 둬요. 백돌을 먼저 3개 따내면 이겨요.'); }
+  function force(name) {
+    over = true; thinking = false; view = {};
+    if (name === '이김') { b = mk(n, [[3, 4], [5, 4], [4, 3], [4, 5], [2, 2], [6, 6], [1, 6]], [[6, 5], [2, 6], [6, 3], [7, 6]]); mine = 3; theirs = 1; last = at(n, 4, 5); render(); msg(el('g2-msg'), 'good', '3개를 먼저 따냈어요!'); }
+    else if (name === '짐') { b = mk(n, [[2, 2], [6, 6], [5, 2]], [[3, 4], [5, 4], [4, 3], [4, 5], [6, 5], [2, 3], [1, 2]]); mine = 1; theirs = 3; last = at(n, 4, 5); render(); msg(el('g2-msg'), 'warn', '흑돌 3개가 따내졌어요.'); }
+    else reset();
+  }
+  el('g2-hint').onclick = hint;
+  return { reset, force };
+})();
+
+</script>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+
+  /* product bootstrap: initialise each flow, and load forced boards for game presets */
+  Review.start(1); L2Lesson.reset(); Problems2.start(L2_PROBLEMS); Game2.reset();
+  stateSelect.addEventListener('change', () => { if (current.dataset.screen === 'l2-game') Game2.force(stateSelect.value); });
+</script>
+</body>
