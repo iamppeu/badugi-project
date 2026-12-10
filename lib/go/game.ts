@@ -1,3 +1,4 @@
+import type { Difficulty } from "@/lib/difficulty";
 import {
   createBoard,
   groupAt,
@@ -13,14 +14,16 @@ import {
 /** 따내기 대국: 9줄 판에서 먼저 상대 돌을 목표 개수만큼 따내면 이긴다. 사용자는 흑이다. */
 export const GAME_SIZE = 9;
 const PRAISE_COOLDOWN = 3;
-/** How often the AI presses a black group down to one liberty when it can. */
-const PRESS_CHANCE = 0.7;
 
 export type GameRules = {
   /** 먼저 따내야 하는 돌의 수. */
   target: number;
+  /** How often the AI takes a capture it could make. */
+  captureChance: number;
   /** How often the AI notices its own stone in danger and saves it. */
   saveChance: number;
+  /** How often the AI presses a black group down to one liberty when it can. */
+  pressChance: number;
   praisePressed: string;
   praiseSaved: string;
 };
@@ -28,7 +31,9 @@ export type GameRules = {
 /** 첫 수업: 먼저 하나를 따내면 이긴다. */
 export const FIRST_RULES: GameRules = {
   target: 1,
+  captureChance: 1,
   saveChance: 0.5,
+  pressChance: 0.7,
   praisePressed: "좋아요! 백돌의 숨구멍을 하나만 남겼어요.",
   praiseSaved: "잘하고 있어요! 위험하던 돌을 이어서 살렸어요.",
 };
@@ -36,10 +41,28 @@ export const FIRST_RULES: GameRules = {
 /** 두 번째 수업: 먼저 3개를 따내면 이기고, AI는 단수에 걸린 돌을 더 자주 살린다. */
 export const SECOND_RULES: GameRules = {
   target: 3,
+  captureChance: 1,
   saveChance: 0.75,
+  pressChance: 0.7,
   praisePressed: "좋아요! 백돌을 단수로 몰았어요.",
   praiseSaved: "잘하고 있어요! 단수에 걸린 돌을 살렸어요.",
 };
+
+/** 난이도 3이 수업의 기본 세기이고, 다른 단계는 그 위에서 같은 만큼 더하거나 뺀다. */
+const CAPTURE_CHANCE: Record<Difficulty, number> = { 1: 0.6, 2: 0.85, 3: 1, 4: 1, 5: 1 };
+const SAVE_OFFSET: Record<Difficulty, number> = { 1: -0.4, 2: -0.2, 3: 0, 4: 0.15, 5: 0.2 };
+const PRESS_CHANCE: Record<Difficulty, number> = { 1: 0.3, 2: 0.5, 3: 0.7, 4: 0.85, 5: 0.95 };
+
+/** 수업의 기본 규칙에 난이도별 AI 세기를 입힌다. 승리 조건과 문구는 그대로다. */
+export function rulesAt(base: GameRules, level: Difficulty): GameRules {
+  const save = Math.round((base.saveChance + SAVE_OFFSET[level]) * 100) / 100;
+  return {
+    ...base,
+    captureChance: CAPTURE_CHANCE[level],
+    saveChance: Math.min(1, Math.max(0, save)),
+    pressChance: PRESS_CHANCE[level],
+  };
+}
 
 export type Feedback = { kind: "praise" | "blocked" | "captured" | "lost-stones"; message: string };
 
@@ -142,34 +165,35 @@ export function chooseAiMove(
     return result.ok ? groupAt(result.board, point).liberties.length : 0;
   };
 
-  const capture = options.find((point) => {
+  const captures = options.filter((point) => {
     const result = play(board, point, "white");
     return result.ok && result.captured.length > 0;
   });
-  if (capture !== undefined) return capture;
+  if (captures.length > 0 && (rules.captureChance >= 1 || random() < rules.captureChance)) return captures[0];
+  // 따내지 않기로 했다면 아래 선택에서도 따내는 수는 빼서, 따내는 비율이 확률표와 같게 한다.
+  const quiet = options.filter((point) => !captures.includes(point));
+  const moves = quiet.length > 0 ? quiet : options;
 
-  if (random() < rules.saveChance) {
-    for (const group of groupsOf(board, "white")) {
-      if (group.liberties.length === 1 && libertiesAfter(group.liberties[0]) >= 2) return group.liberties[0];
-    }
-  }
+  const save = groupsOf(board, "white")
+    .filter((group) => group.liberties.length === 1 && libertiesAfter(group.liberties[0]) >= 2)
+    .map((group) => group.liberties[0])
+    .find((point) => moves.includes(point));
+  if (save !== undefined && random() < rules.saveChance) return save;
 
-  if (random() < PRESS_CHANCE) {
-    for (const group of groupsOf(board, "black")) {
-      if (group.liberties.length !== 2) continue;
-      const press = group.liberties.find((point) => libertiesAfter(point) >= 2);
-      if (press !== undefined) return press;
-    }
-  }
+  const press = groupsOf(board, "black")
+    .filter((group) => group.liberties.length === 2)
+    .flatMap((group) => group.liberties.filter((point) => libertiesAfter(point) >= 2).slice(0, 1))
+    .find((point) => moves.includes(point));
+  if (press !== undefined && random() < rules.pressChance) return press;
 
   const center = Math.floor(board.size / 2);
-  const near = options.filter((point) => {
+  const near = moves.filter((point) => {
     const x = point % board.size;
     const y = Math.floor(point / board.size);
     const touchesStone = neighbors(board.size, point).some((n) => board.cells[n] !== null);
     return touchesStone || Math.abs(x - center) + Math.abs(y - center) <= 2;
   });
-  const candidates = near.length > 0 ? near : options;
+  const candidates = near.length > 0 ? near : moves;
   const safe = candidates.filter((point) => libertiesAfter(point) >= 2);
   const pool = safe.length > 0 ? safe : candidates;
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];

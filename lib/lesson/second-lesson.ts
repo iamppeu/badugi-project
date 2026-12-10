@@ -1,5 +1,6 @@
 import { createBoard, groupAt, play, pointAt, type Board, type Point } from "@/lib/go/rules";
-import { problems as firstProblems } from "@/lib/lesson/first-lesson";
+import { problemSetOf, type Difficulty } from "@/lib/difficulty";
+import { problemsAt as firstProblemsAt } from "@/lib/lesson/first-lesson";
 import type { Problem } from "@/lib/lesson/problem";
 
 /** 두 번째 수업 "단수와 살리기"의 내용: 규칙 5단계와 문제 3개. 7줄 판을 쓴다. */
@@ -140,9 +141,87 @@ export const secondProblems: Problem[] = [
   },
 ];
 
-/** 복습 2문제. 첫 수업은 가장자리·붙은 돌 문제, 두 번째 수업은 2번·3번 문제다. */
-export function reviewProblems(completedLesson: 1 | 2): Problem[] {
-  return completedLesson === 1 ? [firstProblems[1], firstProblems[2]] : [secondProblems[1], secondProblems[2]];
+/** 쉬운 묶음(난이도 1–2): 돌이 적고 살릴 돌이 하나뿐이라 답이 눈에 잘 띈다. */
+export const secondEasyProblems: Problem[] = [
+  {
+    question: "단수에 걸린 흑돌을 살리려면 어디에 둘까요?",
+    board: make([[3, 3]], [[2, 3], [3, 4], [4, 3]]),
+    answer: at(3, 2),
+    focus: [at(3, 3)],
+    firstHint: "표시한 흑돌은 숨구멍이 하나뿐이에요. 남은 숨구멍 쪽으로 달아나면 숨구멍이 늘어나요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+  {
+    question: "단수에 걸린 흑돌을 살리려면 어디에 둘까요?",
+    board: make([[0, 3]], [[0, 2], [0, 4]]),
+    answer: at(1, 3),
+    focus: [at(0, 3)],
+    firstHint: "가장자리의 흑돌도 숨구멍이 하나뿐이면 단수예요. 남은 숨구멍 쪽으로 달아나 보세요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+  {
+    question: "흑돌이 단수예요. 어떻게 살릴까요?",
+    board: make([[3, 2], [5, 2]], [[2, 2], [3, 1], [3, 3]]),
+    answer: at(4, 2),
+    focus: [at(3, 2)],
+    firstHint: "표시한 흑돌은 숨구멍이 하나뿐이에요. 남은 숨구멍에 두면 옆의 내 흑돌과 이어져요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+];
+
+/** 어려운 묶음(난이도 4–5): 헷갈리게 하는 돌이 섞이거나, 달아나도 다시 단수가 되어 숨구멍을 더 세어야 한다. */
+export const secondHardProblems: Problem[] = [
+  {
+    question: "단수에 걸린 흑돌을 살리려면 어디에 둘까요?",
+    board: make(
+      [[2, 4], [3, 4], [5, 1]],
+      [[1, 4], [4, 4], [2, 3], [3, 3], [2, 5], [5, 0], [6, 1]],
+    ),
+    answer: at(3, 5),
+    focus: [at(2, 4)],
+    firstHint: "두 흑돌이 한 덩어리예요. 덩어리의 숨구멍이 하나뿐인지 세어 보고, 멀리 있는 흑돌은 위험한지 따져 보세요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+  {
+    question: "흑돌이 단수예요. 어떻게 살릴까요?",
+    board: make(
+      [[3, 3], [2, 2], [4, 2]],
+      [[2, 3], [3, 2], [4, 3], [2, 4], [4, 4]],
+    ),
+    answer: at(3, 1),
+    focus: [at(3, 3)],
+    firstHint: "달아나도 다시 단수가 돼요. 흑돌 옆의 백돌 중 숨구멍이 적은 돌이 있는지 살펴보세요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+  {
+    question: "흑돌 하나를 살릴 수 있어요. 어디에 둘까요?",
+    board: make(
+      [[1, 1], [6, 3]],
+      [[0, 1], [1, 0], [2, 1], [6, 2], [6, 4], [5, 2], [5, 4]],
+    ),
+    answer: at(1, 2),
+    focus: [at(1, 1), at(6, 3)],
+    firstHint: "두 흑돌 모두 단수예요. 달아난 뒤에도 숨구멍이 둘 이상 남는 쪽은 어디인지 세어 보세요.",
+    secondHint: hint2,
+    solvedText: "정답이에요!",
+  },
+];
+
+/** 난이도에 맞는 문제 묶음. 3은 지금까지의 문제다. */
+export function secondProblemsAt(level: Difficulty): Problem[] {
+  const set = problemSetOf(level);
+  return set === "easy" ? secondEasyProblems : set === "hard" ? secondHardProblems : secondProblems;
+}
+
+/** 복습 2문제. 마친 수업의 2번·3번 문제를 기억된 난이도의 묶음에서 가져온다. */
+export function reviewProblems(completedLesson: 1 | 2, level: Difficulty = 3): Problem[] {
+  const set = completedLesson === 1 ? firstProblemsAt(level) : secondProblemsAt(level);
+  return [set[1], set[2]];
 }
 
 export const reviewSummary = {

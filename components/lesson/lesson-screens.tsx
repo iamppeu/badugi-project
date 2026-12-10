@@ -4,17 +4,20 @@ import { useEffect, useState } from "react";
 
 import { CaptureScore } from "@/components/go/capture-score";
 import { GoBoard } from "@/components/go/go-board";
+import { DifficultyPicker } from "@/components/lesson/difficulty-picker";
 import { Feedback, type FeedbackTone } from "@/components/lesson/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import type { Difficulty } from "@/lib/difficulty";
 import {
   FIRST_RULES,
   SECOND_RULES,
   gameHint,
   playAiMove,
   playUserMove,
+  rulesAt,
   startGame,
   type GameState,
 } from "@/lib/go/game";
@@ -49,7 +52,15 @@ export function StepHeader({
   );
 }
 
-export function HomeScreen({ onStart }: { onStart: () => void }) {
+export function HomeScreen({
+  difficulty,
+  onDifficultyChange,
+  onStart,
+}: {
+  difficulty: Difficulty;
+  onDifficultyChange: (level: Difficulty) => void;
+  onStart: () => void;
+}) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">바둑 첫걸음</p>
@@ -72,6 +83,7 @@ export function HomeScreen({ onStart }: { onStart: () => void }) {
             <li>AI와 9줄 판 대국 · 먼저 따내면 승리</li>
           </ol>
           <p className="text-sm text-muted-foreground">막히면 언제든 힌트가 나와요.</p>
+          <DifficultyPicker value={difficulty} onChange={onDifficultyChange} />
         </CardContent>
       </Card>
       <Button size="lg" className="w-full text-[15px]" onClick={onStart}>
@@ -213,7 +225,7 @@ type GameLesson = 1 | 2;
 
 const GAME_COPY = {
   1: {
-    rules: FIRST_RULES,
+    base: FIRST_RULES,
     eyebrow: "9줄 판 따내기 대국 · 먼저 하나 따내면 승리",
     start: "흑인 내가 먼저 둬요. 백돌을 먼저 하나 따내면 이겨요.",
     won: "먼저 따냈어요!",
@@ -227,7 +239,7 @@ const GAME_COPY = {
     reduce: (liberties: number) => `힌트: 이 백돌은 숨구멍이 ${liberties}개예요. 숨구멍을 하나씩 줄여 보세요.`,
   },
   2: {
-    rules: SECOND_RULES,
+    base: SECOND_RULES,
     eyebrow: "9줄 판 따내기 대국 · 먼저 3개 따내면 승리",
     start: "흑인 내가 먼저 둬요. 백돌을 먼저 3개 따내면 이겨요.",
     won: "3개를 먼저 따냈어요!",
@@ -259,9 +271,23 @@ function hintFor(state: GameState, lesson: GameLesson): { marks: GameMarks; tone
 
 const FEEDBACK_TONE = { praise: "good", blocked: "warn", captured: "info", "lost-stones": "warn" } as const;
 
-export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFinish: () => void }) {
+export function GameScreen({
+  lesson = 1,
+  difficulty,
+  onLowerDifficulty,
+  onFinish,
+}: {
+  lesson?: GameLesson;
+  /** 이 대국의 난이도. 대국을 시작할 때 정해지고, 졌을 때 낮춰서 다시 둘 때만 바뀐다. */
+  difficulty: Difficulty;
+  /** 졌을 때 "난이도 낮춰서 다시 두기"를 누르면 낮춘 값으로 부른다. */
+  onLowerDifficulty: (level: Difficulty) => void;
+  onFinish: () => void;
+}) {
   const copy = GAME_COPY[lesson];
-  const [state, setState] = useState<GameState>(() => startGame(copy.rules));
+  const [level, setLevel] = useState(difficulty);
+  const rules = rulesAt(copy.base, level);
+  const [state, setState] = useState<GameState>(() => startGame(rules));
   const [hint, setHint] = useState<ReturnType<typeof hintFor> | null>(null);
   const thinking = state.status === "playing" && state.turn === "white";
 
@@ -276,9 +302,16 @@ export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFi
     setState((s) => playUserMove(s, point));
   }
 
-  function restart() {
+  function restart(next: Difficulty = level) {
     setHint(null);
-    setState(startGame(copy.rules));
+    setLevel(next);
+    setState(startGame(rulesAt(copy.base, next)));
+  }
+
+  function restartLower() {
+    const next = (level - 1) as Difficulty;
+    onLowerDifficulty(next);
+    restart(next);
   }
 
   let message: { tone: FeedbackTone; text: string } | null = null;
@@ -292,7 +325,10 @@ export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFi
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">{copy.eyebrow}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">{copy.eyebrow}</p>
+        <Badge variant="secondary">난이도 {level}</Badge>
+      </div>
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-sm font-semibold" aria-live="polite">
           {!playing ? (
@@ -313,8 +349,8 @@ export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFi
           힌트
         </Button>
       </div>
-      {copy.rules.target > 1 && (
-        <CaptureScore mine={state.captured.user} theirs={state.captured.ai} target={copy.rules.target} />
+      {rules.target > 1 && (
+        <CaptureScore mine={state.captured.user} theirs={state.captured.ai} target={rules.target} />
       )}
       <GoBoard
         board={state.board}
@@ -344,9 +380,14 @@ export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFi
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">{copy.loseText}</p>
-            <Button size="lg" className="w-full" onClick={restart}>
-              다시 두기
+            <Button size="lg" className="w-full" onClick={() => restart()}>
+              같은 난이도로 다시 두기
             </Button>
+            {level > 1 && (
+              <Button variant="outline" size="lg" className="w-full" onClick={restartLower}>
+                난이도 낮춰서 다시 두기 ({level} → {level - 1})
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -354,7 +395,17 @@ export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFi
   );
 }
 
-export function DoneScreen({ onStartSecond, onLater }: { onStartSecond: () => void; onLater: () => void }) {
+export function DoneScreen({
+  difficulty,
+  onDifficultyChange,
+  onStartSecond,
+  onLater,
+}: {
+  difficulty: Difficulty;
+  onDifficultyChange: (level: Difficulty) => void;
+  onStartSecond: () => void;
+  onLater: () => void;
+}) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">첫 수업 완료</p>
@@ -376,8 +427,9 @@ export function DoneScreen({ onStartSecond, onLater }: { onStartSecond: () => vo
             <Badge variant="secondary">2 / 10</Badge>
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">지금 바로 이어 해도 되고, 다음에 열면 복습부터 시작해요.</p>
+          <DifficultyPicker value={difficulty} onChange={onDifficultyChange} />
         </CardContent>
       </Card>
       <Button size="lg" className="w-full text-[15px]" onClick={onStartSecond}>
