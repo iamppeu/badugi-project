@@ -1,0 +1,154 @@
+import {
+  createBoard,
+  groupAt,
+  groupsOf,
+  legalMoves,
+  neighbors,
+  play,
+  type Board,
+  type Point,
+  type Stone,
+} from "@/lib/go/rules";
+
+/** 따내기 대국: 9줄 판에서 먼저 상대 돌을 하나라도 따내면 이긴다. 사용자는 흑이다. */
+export const GAME_SIZE = 9;
+const PRAISE_COOLDOWN = 3;
+/** How often the AI notices its own stone in danger and saves it. */
+const SAVE_CHANCE = 0.5;
+/** How often the AI presses a black group down to one liberty when it can. */
+const PRESS_CHANCE = 0.7;
+
+export type Feedback = { kind: "praise" | "blocked"; message: string };
+
+export type GameState = {
+  board: Board;
+  turn: Stone;
+  status: "playing" | "won" | "lost";
+  userMoves: number;
+  lastPraiseAt: number | null;
+  lastMove: Point | null;
+  feedback: Feedback | null;
+};
+
+export type GameHint =
+  | { kind: "capture-ready" | "in-danger"; stones: Point[] }
+  | { kind: "reduce"; stones: Point[]; liberties: number }
+  | { kind: "opening"; stones: [] };
+
+export function startGame(): GameState {
+  return {
+    board: createBoard(GAME_SIZE),
+    turn: "black",
+    status: "playing",
+    userMoves: 0,
+    lastPraiseAt: null,
+    lastMove: null,
+    feedback: null,
+  };
+}
+
+const PRAISE_PRESSED = "좋아요! 백돌의 숨구멍을 하나만 남겼어요.";
+const PRAISE_SAVED = "잘하고 있어요! 위험하던 돌을 이어서 살렸어요.";
+const BLOCKED = "숨구멍이 하나도 없는 자리에는 둘 수 없어요. 다른 곳에 놓아 보세요.";
+
+export function playUserMove(state: GameState, point: Point): GameState {
+  if (state.status !== "playing" || state.turn !== "black") return state;
+  const result = play(state.board, point, "black");
+  if (!result.ok) {
+    if (result.reason === "occupied") return state;
+    return { ...state, feedback: { kind: "blocked", message: BLOCKED } };
+  }
+  const userMoves = state.userMoves + 1;
+  const base = { ...state, board: result.board, lastMove: point, userMoves, feedback: null };
+  if (result.captured.length > 0) return { ...base, status: "won" };
+
+  const praise = praiseFor(state.board, result.board, point);
+  const cooledDown = state.lastPraiseAt === null || userMoves - state.lastPraiseAt > PRAISE_COOLDOWN;
+  if (praise && cooledDown) {
+    return { ...base, turn: "white", lastPraiseAt: userMoves, feedback: { kind: "praise", message: praise } };
+  }
+  return { ...base, turn: "white" };
+}
+
+function praiseFor(before: Board, after: Board, point: Point): string | null {
+  const endangered = groupsOf(before, "black")
+    .filter((group) => group.liberties.length === 1)
+    .flatMap((group) => group.stones);
+  const mine = groupAt(after, point);
+  if (mine.liberties.length >= 2 && mine.stones.some((stone) => endangered.includes(stone))) {
+    return PRAISE_SAVED;
+  }
+  const pressed = neighbors(after.size, point).some(
+    (n) => after.cells[n] === "white" && groupAt(after, n).liberties.length === 1,
+  );
+  return pressed ? PRAISE_PRESSED : null;
+}
+
+export function playAiMove(state: GameState, random: () => number = Math.random): GameState {
+  if (state.status !== "playing" || state.turn !== "white") return state;
+  const move = chooseAiMove(state.board, random);
+  if (move === null) return { ...state, turn: "black" };
+  const result = play(state.board, move, "white");
+  if (!result.ok) return { ...state, turn: "black" };
+  return {
+    ...state,
+    board: result.board,
+    lastMove: move,
+    turn: "black",
+    status: result.captured.length > 0 ? "lost" : "playing",
+  };
+}
+
+/** Strong enough to punish a stone left in danger, weak enough to lose to a learner who counts liberties. */
+export function chooseAiMove(board: Board, random: () => number = Math.random): Point | null {
+  const options = legalMoves(board, "white");
+  if (options.length === 0) return null;
+  const libertiesAfter = (point: Point) => {
+    const result = play(board, point, "white");
+    return result.ok ? groupAt(result.board, point).liberties.length : 0;
+  };
+
+  const capture = options.find((point) => {
+    const result = play(board, point, "white");
+    return result.ok && result.captured.length > 0;
+  });
+  if (capture !== undefined) return capture;
+
+  if (random() < SAVE_CHANCE) {
+    for (const group of groupsOf(board, "white")) {
+      if (group.liberties.length === 1 && libertiesAfter(group.liberties[0]) >= 2) return group.liberties[0];
+    }
+  }
+
+  if (random() < PRESS_CHANCE) {
+    for (const group of groupsOf(board, "black")) {
+      if (group.liberties.length !== 2) continue;
+      const press = group.liberties.find((point) => libertiesAfter(point) >= 2);
+      if (press !== undefined) return press;
+    }
+  }
+
+  const center = Math.floor(board.size / 2);
+  const near = options.filter((point) => {
+    const x = point % board.size;
+    const y = Math.floor(point / board.size);
+    const touchesStone = neighbors(board.size, point).some((n) => board.cells[n] !== null);
+    return touchesStone || Math.abs(x - center) + Math.abs(y - center) <= 2;
+  });
+  const candidates = near.length > 0 ? near : options;
+  const safe = candidates.filter((point) => libertiesAfter(point) >= 2);
+  const pool = safe.length > 0 ? safe : candidates;
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
+}
+
+/** The single most urgent group on the board. Never names an intersection to play. */
+export function gameHint(board: Board): GameHint {
+  const whites = groupsOf(board, "white");
+  const whiteInAtari = whites.find((group) => group.liberties.length === 1);
+  if (whiteInAtari) return { kind: "capture-ready", stones: whiteInAtari.stones };
+  const blackInAtari = groupsOf(board, "black").find((group) => group.liberties.length === 1);
+  if (blackInAtari) return { kind: "in-danger", stones: blackInAtari.stones };
+  if (whites.length === 0) return { kind: "opening", stones: [] };
+  const weakest = whites.reduce((a, b) => (b.liberties.length < a.liberties.length ? b : a));
+  return { kind: "reduce", stones: weakest.stones, liberties: weakest.liberties.length };
+}
