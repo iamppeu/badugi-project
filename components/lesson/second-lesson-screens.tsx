@@ -3,11 +3,13 @@
 import { useState } from "react";
 
 import { GoBoard } from "@/components/go/go-board";
+import { DifficultyPicker } from "@/components/lesson/difficulty-picker";
 import { Feedback, type FeedbackTone } from "@/components/lesson/feedback";
 import { StepHeader } from "@/components/lesson/lesson-screens";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Difficulty } from "@/lib/difficulty";
 import type { Board, Point } from "@/lib/go/rules";
 import {
   WRONG_TARGET_MESSAGE,
@@ -17,7 +19,17 @@ import {
 } from "@/lib/lesson/second-lesson";
 
 /** 다시 연 사용자의 시작 화면. completed는 마친 수업 수(1 또는 2)다. */
-export function ReturnScreen({ completed, onStart }: { completed: 1 | 2; onStart: () => void }) {
+export function ReturnScreen({
+  completed,
+  difficulty,
+  onDifficultyChange,
+  onStart,
+}: {
+  completed: 1 | 2;
+  difficulty: Difficulty;
+  onDifficultyChange: (level: Difficulty) => void;
+  onStart: () => void;
+}) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">바둑 첫걸음</p>
@@ -35,13 +47,14 @@ export function ReturnScreen({ completed, onStart }: { completed: 1 | 2; onStart
                 <Badge variant="secondary">2 / 10</Badge>
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex flex-col gap-3">
               <ol className="list-decimal pl-5 text-[15px] leading-8">
                 <li>지난 수업 복습 · 2문제</li>
                 <li>규칙 배우기 · 5단계</li>
                 <li>문제 풀기 · 3문제</li>
                 <li>AI와 9줄 판 대국 · 먼저 3개 따내면 승리</li>
               </ol>
+              <DifficultyPicker value={difficulty} onChange={onDifficultyChange} />
             </CardContent>
           </Card>
         </>

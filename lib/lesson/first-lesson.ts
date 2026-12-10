@@ -1,4 +1,5 @@
 import { createBoard, groupAt, neighbors, pointAt, type Board, type Point } from "@/lib/go/rules";
+import { problemSetOf, type Difficulty } from "@/lib/difficulty";
 import type { Problem } from "@/lib/lesson/problem";
 
 export { answerProblem, problemMessage, problemView, startProblem } from "@/lib/lesson/problem";
@@ -89,3 +90,62 @@ export const problems: Problem[] = [
     firstHint: "붙어 있는 백돌 두 개는 숨구멍을 함께 써요. 두 돌 둘레에서 비어 있는 자리를 세어 보세요.",
   },
 ];
+
+/** 쉬운 묶음(난이도 1–2): 돌이 적고 따낼 백돌이 하나뿐이라 답이 눈에 잘 띈다. */
+export const easyProblems: Problem[] = [
+  {
+    board: createBoard(LESSON_SIZE, { black: [[3, 2], [5, 2], [4, 1]], white: [[4, 2]] }),
+    answer: at(4, 3),
+    focus: [at(4, 2)],
+    firstHint: "백돌 바로 옆(위·아래·왼쪽·오른쪽)을 하나씩 짚어 보세요. 비어 있는 숨구멍이 어디 남았나요?",
+  },
+  {
+    board: createBoard(LESSON_SIZE, { black: [[0, 2], [0, 4]], white: [[0, 3]] }),
+    answer: at(1, 3),
+    focus: [at(0, 3)],
+    firstHint: "판 가장자리에 있는 돌은 바깥쪽에 숨구멍이 없어요. 이 백돌 옆에서 비어 있는 자리를 찾아보세요.",
+  },
+  {
+    board: createBoard(LESSON_SIZE, { black: [[5, 6]], white: [[6, 6]] }),
+    answer: at(6, 5),
+    focus: [at(6, 6)],
+    firstHint: "구석에 있는 돌은 숨구멍이 둘뿐이에요. 하나는 이미 막혀 있으니 남은 하나를 찾아보세요.",
+  },
+];
+
+/** 어려운 묶음(난이도 4–5): 덩어리가 크고 멀리 숨구멍이 많은 백돌이 섞여 있어, 숨구멍을 더 세어야 답이 보인다. */
+export const hardProblems: Problem[] = [
+  {
+    board: createBoard(LESSON_SIZE, {
+      black: [[1, 3], [2, 2], [2, 4], [3, 2], [4, 3], [3, 5]],
+      white: [[2, 3], [3, 3], [3, 4], [0, 6]],
+    }),
+    answer: at(4, 4),
+    focus: [at(2, 3)],
+    firstHint: "붙어 있는 백돌 세 개는 숨구멍을 함께 써요. 이 덩어리 둘레에서 비어 있는 자리를 모두 세어 보세요.",
+  },
+  {
+    board: createBoard(LESSON_SIZE, {
+      black: [[0, 1], [2, 1], [0, 2], [2, 2], [1, 3], [3, 4], [4, 3]],
+      white: [[1, 1], [1, 2], [4, 4]],
+    }),
+    answer: at(1, 0),
+    focus: [at(1, 1)],
+    firstHint: "백돌이 두 덩어리예요. 숨구멍이 하나만 남은 쪽은 어디인지 각각 세어 보세요. 가장자리도 잊지 마세요.",
+  },
+  {
+    board: createBoard(LESSON_SIZE, {
+      black: [[0, 1], [1, 2], [0, 4], [2, 3], [4, 2], [5, 1]],
+      white: [[0, 2], [0, 3], [1, 3], [5, 2]],
+    }),
+    answer: at(1, 4),
+    focus: [at(0, 2)],
+    firstHint: "판 가장자리에 붙은 백돌 세 개는 한 덩어리예요. 이 덩어리의 남은 숨구멍을 끝까지 세어 보세요.",
+  },
+];
+
+/** 난이도에 맞는 문제 묶음. 3은 지금까지의 문제다. */
+export function problemsAt(level: Difficulty): Problem[] {
+  const set = problemSetOf(level);
+  return set === "easy" ? easyProblems : set === "hard" ? hardProblems : problems;
+}

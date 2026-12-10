@@ -271,7 +271,7 @@ describe("두 번째 수업 대국", () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.getByText("흑돌 3개가 따내졌어요.")).toBeInTheDocument();
     expect(readProgress()).toBe(1);
-    click("다시 두기");
+    click("같은 난이도로 다시 두기");
     expect(screen.getByText("내 차례예요 (흑)")).toBeInTheDocument();
     expect(screen.getByText(/백이 따낸 돌/)).toHaveTextContent("백이 따낸 돌 0 / 3");
     expect(board().querySelectorAll("[data-stone]")).toHaveLength(0);
