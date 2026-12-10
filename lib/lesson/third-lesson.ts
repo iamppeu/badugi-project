@@ -35,12 +35,11 @@ export type ThirdStep = {
 };
 
 const C = at(0, 0);
-const corner = (black: [number, number][], white: [number, number][]) => make(black, white);
 
 /** 흑돌 셋이 귀퉁이를 둘러싸고 백돌 둘이 그 자리만 숨구멍으로 남은 판. */
-const captureBoard = corner([[0, 2], [1, 1], [2, 0]], [[1, 0], [0, 1]]);
+const captureBoard = make([[0, 2], [1, 1], [2, 0]], [[1, 0], [0, 1]]);
 /** 백돌 둘이 귀퉁이를 둘러싸고, 두 백돌 모두 다른 곳에 숨구멍이 있는 판. */
-const blockedBoard = corner([[4, 4]], [[1, 0], [0, 1]]);
+const blockedBoard = make([[4, 4]], [[1, 0], [0, 1]]);
 
 const NOT_TARGET = "노랗게 표시한 귀퉁이 자리를 눌러 보세요.";
 const NOT_TARGET_TWO = "노랗게 표시한 두 귀퉁이 중 하나를 눌러 보세요.";
