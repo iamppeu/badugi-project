@@ -30,8 +30,10 @@ describe("진행 기억", () => {
     expect(readProgress()).toBe(0);
   });
 
-  it("두 수업을 넘는 값은 두 수업으로 본다", () => {
-    expect(parseProgress('{"completed":9}')).toBe(2);
+  it("세 수업을 넘는 값은 세 수업으로 보고, 예전에 저장한 값은 그대로 읽는다", () => {
+    expect(parseProgress('{"completed":9}')).toBe(3);
+    expect(parseProgress('{"completed":2}')).toBe(2);
+    expect(parseProgress('{"completed":1,"difficulty":2}')).toBe(1);
   });
 });
 

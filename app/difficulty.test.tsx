@@ -5,6 +5,7 @@ import Home from "@/app/page";
 import { startGame, type GameState } from "@/lib/go/game";
 import { createBoard, pointAt } from "@/lib/go/rules";
 import { easyProblems, hardProblems, problems as normalProblems } from "@/lib/lesson/first-lesson";
+import { thirdEasyProblems } from "@/lib/lesson/third-lesson";
 import { secondEasyProblems, secondHardProblems, secondProblems } from "@/lib/lesson/second-lesson";
 import { readDifficulty, readProgress, saveDifficulty, saveProgress } from "@/lib/progress";
 import type { Difficulty } from "@/lib/difficulty";
@@ -192,13 +193,13 @@ describe("난이도 선택", () => {
     expect(screen.getByText("난이도 5")).toBeInTheDocument();
   });
 
-  test("두 수업을 마친 사용자의 복습 화면에는 선택이 없고 기억된 난이도 묶음의 복습 문제가 나온다", () => {
-    saveProgress(2);
+  test("세 수업을 마친 사용자의 복습 화면에는 선택이 없고 기억된 난이도 묶음의 복습 문제가 나온다", () => {
+    saveProgress(3);
     saveDifficulty(1);
     render(<Home />);
     expect(picker()).toBeNull();
     click("복습하기");
-    solve(secondEasyProblems.slice(1), "복습 마치기");
+    solve(thirdEasyProblems.slice(1), "복습 마치기");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("복습을 마쳤어요!");
   });
 

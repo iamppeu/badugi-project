@@ -2,6 +2,7 @@ import { createBoard, groupAt, play, pointAt, type Board, type Point } from "@/l
 import { problemSetOf, type Difficulty } from "@/lib/difficulty";
 import { problemsAt as firstProblemsAt } from "@/lib/lesson/first-lesson";
 import type { Problem } from "@/lib/lesson/problem";
+import { thirdProblemsAt } from "@/lib/lesson/third-lesson";
 
 /** 두 번째 수업 "단수와 살리기"의 내용: 규칙 5단계와 문제 3개. 7줄 판을 쓴다. */
 export const SECOND_LESSON_SIZE = 7;
@@ -219,12 +220,14 @@ export function secondProblemsAt(level: Difficulty): Problem[] {
 }
 
 /** 복습 2문제. 마친 수업의 2번·3번 문제를 기억된 난이도의 묶음에서 가져온다. */
-export function reviewProblems(completedLesson: 1 | 2, level: Difficulty = 3): Problem[] {
-  const set = completedLesson === 1 ? firstProblemsAt(level) : secondProblemsAt(level);
+export function reviewProblems(completedLesson: 1 | 2 | 3, level: Difficulty = 3): Problem[] {
+  const set =
+    completedLesson === 1 ? firstProblemsAt(level) : completedLesson === 2 ? secondProblemsAt(level) : thirdProblemsAt(level);
   return [set[1], set[2]];
 }
 
 export const reviewSummary = {
   1: "지난 수업: 숨구멍을 모두 막으면 돌을 따내요.",
   2: "지난 수업: 단수에 걸린 내 돌은 달아나거나 이어서 살려요.",
+  3: "지난 수업: 숨구멍이 없는 자리에는 둘 수 없지만, 상대 돌을 따내는 자리라면 둘 수 있어요.",
 } as const;

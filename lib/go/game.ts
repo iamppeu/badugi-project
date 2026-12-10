@@ -26,6 +26,10 @@ export type GameRules = {
   pressChance: number;
   praisePressed: string;
   praiseSaved: string;
+  /** 사방이 백돌인 자리에 백돌을 따내며 두었을 때의 칭찬. 없으면 이 칭찬을 하지 않는다. */
+  praiseEncircled?: string;
+  /** 둘 수 없는 자리를 눌렀을 때의 안내. 없으면 기본 문구. */
+  blockedMessage?: string;
 };
 
 /** 첫 수업: 먼저 하나를 따내면 이긴다. */
@@ -48,6 +52,18 @@ export const SECOND_RULES: GameRules = {
   praiseSaved: "잘하고 있어요! 단수에 걸린 돌을 살렸어요.",
 };
 
+/** 세 번째 수업: 먼저 3개를 따내면 이기고, AI는 두 번째 수업보다 조금 더 잘 살리고 잘 몬다. */
+export const THIRD_RULES: GameRules = {
+  target: 3,
+  captureChance: 1,
+  saveChance: 0.8,
+  pressChance: 0.75,
+  praisePressed: "좋아요! 백돌을 단수로 몰았어요.",
+  praiseSaved: "잘하고 있어요! 단수에 걸린 돌을 살렸어요.",
+  praiseEncircled: "따내면서 두기를 썼어요!",
+  blockedMessage: "여기는 둘 수 없는 자리예요. 숨구멍이 없고 따낼 백돌도 없어요.",
+};
+
 /** 난이도 3이 수업의 기본 세기이고, 다른 단계는 그 위에서 같은 만큼 더하거나 뺀다. */
 const CAPTURE_CHANCE: Record<Difficulty, number> = { 1: 0.6, 2: 0.85, 3: 1, 4: 1, 5: 1 };
 const SAVE_OFFSET: Record<Difficulty, number> = { 1: -0.4, 2: -0.2, 3: 0, 4: 0.15, 5: 0.2 };
@@ -56,11 +72,13 @@ const PRESS_CHANCE: Record<Difficulty, number> = { 1: 0.3, 2: 0.5, 3: 0.7, 4: 0.
 /** 수업의 기본 규칙에 난이도별 AI 세기를 입힌다. 승리 조건과 문구는 그대로다. */
 export function rulesAt(base: GameRules, level: Difficulty): GameRules {
   const save = Math.round((base.saveChance + SAVE_OFFSET[level]) * 100) / 100;
+  // 몰기는 난이도 표의 값에 수업 기본값이 표보다 높은 만큼(세 번째 수업은 5%p)을 더한다.
+  const press = Math.round((PRESS_CHANCE[level] + base.pressChance - PRESS_CHANCE[3]) * 100) / 100;
   return {
     ...base,
     captureChance: CAPTURE_CHANCE[level],
     saveChance: Math.min(1, Math.max(0, save)),
-    pressChance: PRESS_CHANCE[level],
+    pressChance: Math.min(1, Math.max(0, press)),
   };
 }
 
@@ -76,6 +94,8 @@ export type GameState = {
   userMoves: number;
   lastPraiseAt: number | null;
   lastMove: Point | null;
+  /** 사용자가 마지막으로 눌러 둘 수 없다고 안내받은 자리. 다음 수를 두면 사라진다. */
+  blockedAt: Point | null;
   feedback: Feedback | null;
 };
 
@@ -94,6 +114,7 @@ export function startGame(rules: GameRules = FIRST_RULES): GameState {
     userMoves: 0,
     lastPraiseAt: null,
     lastMove: null,
+    blockedAt: null,
     feedback: null,
   };
 }
@@ -105,19 +126,25 @@ export function playUserMove(state: GameState, point: Point): GameState {
   const result = play(state.board, point, "black");
   if (!result.ok) {
     if (result.reason === "occupied") return state;
-    return { ...state, feedback: { kind: "blocked", message: BLOCKED } };
+    const message = state.rules.blockedMessage ?? BLOCKED;
+    return { ...state, blockedAt: point, feedback: { kind: "blocked", message } };
   }
   const userMoves = state.userMoves + 1;
   const captured = { ...state.captured, user: state.captured.user + result.captured.length };
-  const base = { ...state, board: result.board, lastMove: point, userMoves, captured, feedback: null };
+  const base = { ...state, board: result.board, lastMove: point, userMoves, captured, blockedAt: null, feedback: null };
   if (captured.user >= state.rules.target) return { ...base, status: "won" };
+  const cooledDown = state.lastPraiseAt === null || userMoves - state.lastPraiseAt > PRAISE_COOLDOWN;
   if (result.captured.length > 0) {
-    const message = `백돌 ${result.captured.length}개를 따냈어요! (${captured.user} / ${state.rules.target})`;
-    return { ...base, turn: "white", feedback: { kind: "captured", message } };
+    const count = `백돌 ${result.captured.length}개를 따냈어요! (${captured.user} / ${state.rules.target})`;
+    const encircled = neighbors(state.board.size, point).every((n) => state.board.cells[n] === "white");
+    if (state.rules.praiseEncircled && encircled && cooledDown) {
+      const message = `${state.rules.praiseEncircled} ${count}`;
+      return { ...base, turn: "white", lastPraiseAt: userMoves, feedback: { kind: "praise", message } };
+    }
+    return { ...base, turn: "white", feedback: { kind: "captured", message: count } };
   }
 
   const praise = praiseFor(state.rules, state.board, result.board, point);
-  const cooledDown = state.lastPraiseAt === null || userMoves - state.lastPraiseAt > PRAISE_COOLDOWN;
   if (praise && cooledDown) {
     return { ...base, turn: "white", lastPraiseAt: userMoves, feedback: { kind: "praise", message: praise } };
   }

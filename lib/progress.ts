@@ -1,12 +1,12 @@
 import { DEFAULT_DIFFICULTY, parseDifficulty, type Difficulty } from "@/lib/difficulty";
 
 /** 이 기기의 브라우저에 마친 수업 수를 기억한다. 계정은 없다. */
-export type Progress = 0 | 1 | 2;
+export type Progress = 0 | 1 | 2 | 3;
 
 type Saved = { completed: Progress; difficulty: Difficulty };
 
 const KEY = "badugi-progress";
-const LESSON_COUNT = 2;
+const LESSON_COUNT = 3;
 const listeners = new Set<() => void>();
 /** 저장소에 쓸 수 없을 때만 쓴다. 이번 방문 동안 고른 값을 잃지 않게 한다. */
 let unsaved: Saved | null = null;

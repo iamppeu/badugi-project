@@ -18,14 +18,14 @@ import {
   watchReply,
 } from "@/lib/lesson/second-lesson";
 
-/** 다시 연 사용자의 시작 화면. completed는 마친 수업 수(1 또는 2)다. */
+/** 다시 연 사용자의 시작 화면. completed는 마친 수업 수(1, 2, 3)다. */
 export function ReturnScreen({
   completed,
   difficulty,
   onDifficultyChange,
   onStart,
 }: {
-  completed: 1 | 2;
+  completed: 1 | 2 | 3;
   difficulty: Difficulty;
   onDifficultyChange: (level: Difficulty) => void;
   onStart: () => void;
@@ -33,18 +33,37 @@ export function ReturnScreen({
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">바둑 첫걸음</p>
-      {completed === 1 ? (
+      {completed === 3 ? (
         <>
           <h1 className="text-2xl leading-snug font-bold">
             다시 오셨네요!
             <br />
-            오늘은 두 번째 수업이에요.
+            지난 수업을 복습해 봐요.
           </h1>
           <Card size="sm">
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
-                두 번째 수업: 단수와 살리기
-                <Badge variant="secondary">2 / 10</Badge>
+                복습: 둘 수 없는 자리와 따내면서 두기
+                <Badge variant="secondary">2문제</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">네 번째 수업은 준비 중이에요.</p>
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <>
+          <h1 className="text-2xl leading-snug font-bold">
+            다시 오셨네요!
+            <br />
+            오늘은 {completed === 1 ? "두" : "세"} 번째 수업이에요.
+          </h1>
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
+                {completed === 1 ? "두 번째 수업: 단수와 살리기" : "세 번째 수업: 둘 수 없는 자리와 따내면서 두기"}
+                <Badge variant="secondary">{completed + 1} / 10</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
@@ -58,28 +77,9 @@ export function ReturnScreen({
             </CardContent>
           </Card>
         </>
-      ) : (
-        <>
-          <h1 className="text-2xl leading-snug font-bold">
-            다시 오셨네요!
-            <br />
-            지난 수업을 복습해 봐요.
-          </h1>
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
-                복습: 단수와 살리기
-                <Badge variant="secondary">2문제</Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">세 번째 수업은 준비 중이에요.</p>
-            </CardContent>
-          </Card>
-        </>
       )}
       <Button size="lg" className="w-full text-[15px]" onClick={onStart}>
-        {completed === 1 ? "복습하고 시작하기" : "복습하기"}
+        {completed === 3 ? "복습하기" : "복습하고 시작하기"}
       </Button>
     </div>
   );
@@ -158,7 +158,17 @@ export function SecondLessonScreen({ onFinish }: { onFinish: () => void }) {
   );
 }
 
-export function SecondDoneScreen({ onHome }: { onHome: () => void }) {
+export function SecondDoneScreen({
+  difficulty,
+  onDifficultyChange,
+  onStartThird,
+  onLater,
+}: {
+  difficulty: Difficulty;
+  onDifficultyChange: (level: Difficulty) => void;
+  onStartThird: () => void;
+  onLater: () => void;
+}) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">두 번째 수업 완료</p>
@@ -176,18 +186,20 @@ export function SecondDoneScreen({ onHome }: { onHome: () => void }) {
       <Card size="sm">
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
-            다음 수업: 둘 수 없는 자리
-            <Badge variant="secondary">준비 중</Badge>
+            다음 수업: 둘 수 없는 자리와 따내면서 두기
+            <Badge variant="secondary">3 / 10</Badge>
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            세 번째 수업은 아직 준비 중이에요. 다음에 열면 이번 수업을 복습할 수 있어요.
-          </p>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">지금 바로 이어 해도 되고, 다음에 열면 복습부터 시작해요.</p>
+          <DifficultyPicker value={difficulty} onChange={onDifficultyChange} />
         </CardContent>
       </Card>
-      <Button variant="outline" size="lg" className="w-full text-[15px]" onClick={onHome}>
-        처음으로
+      <Button size="lg" className="w-full text-[15px]" onClick={onStartThird}>
+        세 번째 수업 바로 시작
+      </Button>
+      <Button variant="outline" size="lg" className="w-full text-[15px]" onClick={onLater}>
+        다음에 할게요
       </Button>
     </div>
   );
@@ -201,7 +213,7 @@ export function ComingScreen({ onHome }: { onHome: () => void }) {
       <Card size="sm">
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
-            세 번째 수업: 둘 수 없는 자리
+            네 번째 수업: 축과 장문
             <Badge variant="secondary">준비 중</Badge>
           </CardTitle>
         </CardHeader>

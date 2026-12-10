@@ -14,6 +14,8 @@ export type Problem = {
   secondHint?: string;
   /** 힌트를 쓰고 푼 뒤의 안내. 없으면 첫 수업 문구. */
   solvedText?: string;
+  /** 둘 수 없는 자리를 눌렀을 때 힌트 앞에 "그 자리는 둘 수 없는 자리예요."를 붙인다. */
+  explainBlocked?: boolean;
 };
 
 export type HintLevel = 0 | 1 | 2 | 3;
@@ -23,11 +25,13 @@ export type ProblemState = {
   board: Board;
   hintLevel: HintLevel;
   wrongAt: Point | null;
+  /** 마지막으로 틀린 자리가 놓을 수 없는 자리였는지. */
+  wrongBlocked: boolean;
   solved: boolean;
 };
 
 export function startProblem(problem: Problem): ProblemState {
-  return { problem, board: problem.board, hintLevel: 0, wrongAt: null, solved: false };
+  return { problem, board: problem.board, hintLevel: 0, wrongAt: null, wrongBlocked: false, solved: false };
 }
 
 export function answerProblem(state: ProblemState, point: Point): ProblemState {
@@ -35,10 +39,10 @@ export function answerProblem(state: ProblemState, point: Point): ProblemState {
   if (point === state.problem.answer) {
     const result = play(state.board, point, "black");
     if (!result.ok) return state;
-    return { ...state, board: result.board, wrongAt: null, solved: true };
+    return { ...state, board: result.board, wrongAt: null, wrongBlocked: false, solved: true };
   }
   const hintLevel = Math.min(3, state.hintLevel + 1) as HintLevel;
-  return { ...state, hintLevel, wrongAt: point };
+  return { ...state, hintLevel, wrongAt: point, wrongBlocked: !play(state.board, point, "black").ok };
 }
 
 export type ProblemView = {
@@ -74,17 +78,18 @@ export function problemMessage(state: ProblemState): { tone: "info" | "hint" | "
       text: state.hintLevel === 0 ? "정답이에요! 한 번에 맞혔어요." : (problem.solvedText ?? "정답이에요! 백돌을 따냈어요."),
     };
   }
+  const prefix = problem.explainBlocked && state.wrongBlocked ? "그 자리는 둘 수 없는 자리예요. " : "";
   switch (state.hintLevel) {
     case 0:
       return { tone: "info", text: "빈 교차점을 눌러 흑돌을 놓아 보세요." };
     case 1:
-      return { tone: "hint", text: `아쉬워요. 힌트: ${problem.firstHint}` };
+      return { tone: "hint", text: `${prefix}아쉬워요. 힌트: ${problem.firstHint}` };
     case 2:
       return {
         tone: "hint",
-        text: problem.secondHint ?? "힌트: 빈 숨구멍은 딱 하나예요. 노랗게 표시된 근처를 살펴보세요.",
+        text: prefix + (problem.secondHint ?? "힌트: 빈 숨구멍은 딱 하나예요. 노랗게 표시된 근처를 살펴보세요."),
       };
     case 3:
-      return { tone: "hint", text: "여기예요. 파란 점선 자리에 직접 놓아 보세요." };
+      return { tone: "hint", text: `${prefix}여기예요. 파란 점선 자리에 직접 놓아 보세요.` };
   }
 }

@@ -15,9 +15,11 @@ import {
   SecondDoneScreen,
   SecondLessonScreen,
 } from "@/components/lesson/second-lesson-screens";
+import { ThirdDoneScreen, ThirdLessonScreen } from "@/components/lesson/third-lesson-screens";
 import { PROBLEM_SET_LABELS, problemSetOf, type Difficulty } from "@/lib/difficulty";
 import { problemsAt } from "@/lib/lesson/first-lesson";
 import { reviewProblems, reviewSummary, secondProblemsAt } from "@/lib/lesson/second-lesson";
+import { thirdProblemsAt } from "@/lib/lesson/third-lesson";
 import { readDifficulty, readProgress, saveDifficulty, saveProgress, subscribeProgress } from "@/lib/progress";
 
 type Screen =
@@ -31,7 +33,17 @@ type Screen =
   | "l2-problems"
   | "l2-game"
   | "l2-done"
+  | "l3-lesson"
+  | "l3-problems"
+  | "l3-game"
+  | "l3-done"
   | "coming";
+
+const REVIEW_LABELS = {
+  1: "복습 · 돌 따내기",
+  2: "복습 · 단수와 살리기",
+  3: "복습 · 둘 수 없는 자리",
+} as const;
 
 /** 서버에서 그릴 때는 진행을 알 수 없으므로 null이다. */
 function useProgress() {
@@ -116,16 +128,16 @@ export function LessonApp() {
         />
       );
     case "review": {
-      // 마친 수업이 하나면 첫 수업을, 둘이면 두 번째 수업을 복습한다.
-      const completed = progress === 2 ? 2 : 1;
+      // 마친 수업의 마지막 수업을 복습한다.
+      const completed = progress === 0 ? 1 : progress;
       return (
         <ProblemsScreen
           key={completed}
           problems={reviewProblems(completed, level)}
-          label={completed === 1 ? "복습 · 돌 따내기" : "복습 · 단수와 살리기"}
+          label={REVIEW_LABELS[completed]}
           summary={reviewSummary[completed]}
-          lastLabel={completed === 1 ? "두 번째 수업 시작하기" : "복습 마치기"}
-          onFinish={() => go(completed === 1 ? "l2-lesson" : "coming")}
+          lastLabel={completed === 3 ? "복습 마치기" : completed === 1 ? "두 번째 수업 시작하기" : "세 번째 수업 시작하기"}
+          onFinish={() => go(completed === 1 ? "l2-lesson" : completed === 2 ? "l3-lesson" : "coming")}
         />
       );
     }
@@ -152,7 +164,38 @@ export function LessonApp() {
         />
       );
     case "l2-done":
-      return <SecondDoneScreen onHome={() => go("home")} />;
+      return (
+        <SecondDoneScreen
+          difficulty={difficulty}
+          onDifficultyChange={saveDifficulty}
+          onStartThird={() => begin("l3-lesson")}
+          onLater={() => go("home")}
+        />
+      );
+    case "l3-lesson":
+      return <ThirdLessonScreen onFinish={() => go("l3-problems")} />;
+    case "l3-problems":
+      return (
+        <ProblemsScreen
+          problems={thirdProblemsAt(level)}
+          label={`문제 풀기 · 둘 수 없는 자리 · ${PROBLEM_SET_LABELS[problemSetOf(level)]}`}
+          onFinish={() => go("l3-game")}
+        />
+      );
+    case "l3-game":
+      return (
+        <GameScreen
+          lesson={3}
+          difficulty={level}
+          onLowerDifficulty={lowerDifficulty}
+          onFinish={() => {
+            saveProgress(3);
+            go("l3-done");
+          }}
+        />
+      );
+    case "l3-done":
+      return <ThirdDoneScreen onHome={() => go("home")} />;
     case "coming":
       return <ComingScreen onHome={() => go("home")} />;
   }

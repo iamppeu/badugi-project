@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { Board, Point } from "@/lib/go/rules";
+import type { Board, Point, Stone } from "@/lib/go/rules";
 
 const GAP = 40;
 const PAD = 22;
@@ -26,6 +26,8 @@ export type GoBoardMarks = {
   /** Cross on an intersection that was a wrong answer. */
   wrongAt?: Point | null;
   lastMove?: Point | null;
+  /** Translucent stones that were not really placed (e.g. "you cannot play here"). */
+  ghosts?: readonly { point: Point; color: Stone }[];
 };
 
 type GoBoardProps = GoBoardMarks & {
@@ -85,6 +87,19 @@ export function GoBoard({ board, onPlay, className, ...marks }: GoBoardProps) {
             />
           );
         })}
+        {marks.ghosts?.map(({ point, color }) => (
+          <circle
+            key={`ghost-${point}`}
+            cx={xy(point)[0]}
+            cy={xy(point)[1]}
+            r={STONE}
+            data-mark="ghost"
+            className={cn(
+              "opacity-45",
+              color === "black" ? "fill-[oklch(0.18_0_0)]" : "fill-[oklch(0.98_0_0)] stroke-[oklch(0.45_0_0)]",
+            )}
+          />
+        ))}
         {marks.lastMove != null && cells[marks.lastMove] && (
           <circle
             cx={xy(marks.lastMove)[0]}
