@@ -8,6 +8,7 @@ import {
   playUserMove,
   SECOND_RULES,
   startGame,
+  THIRD_RULES,
   type GameState,
 } from "@/lib/go/game";
 import { createBoard, play, pointAt, type Board } from "@/lib/go/rules";
@@ -222,5 +223,86 @@ describe("먼저 3개 따내기 대국", () => {
     expect(first.feedback).toEqual({ kind: "praise", message: expect.stringContaining("단수로 몰았어요") });
     const again = playUserMove({ ...first, turn: "black", board: pressBoard }, p(4, 3));
     expect(again.feedback).toBeNull();
+  });
+});
+
+describe("3강 대국: 둘 수 없는 자리와 따내면서 두기", () => {
+  // 백 (0,0)을 흑 (1,0)·(0,1)이 둘러싼 귀퉁이가 아니라, 흑이 놓을 자리 (0,0)을 백 (1,0)·(0,1)이 둘러싼 판.
+  const blocked = createBoard(9, { white: [[1, 0], [0, 1]], black: [[4, 4]] });
+  // 같은 귀퉁이인데 백돌 둘의 숨구멍이 (0,0)뿐이라 놓으면 따낸다.
+  const encircled = createBoard(9, { white: [[1, 0], [0, 1]], black: [[2, 0], [1, 1], [0, 2]] });
+
+  it("둘 수 없는 자리를 누르면 놓이지 않고 차례가 넘어가지 않으며 정해진 안내와 표시 자리가 남는다", () => {
+    const state = playUserMove(stateWith(blocked, { rules: THIRD_RULES }), p(0, 0));
+    expect(state.board).toBe(blocked);
+    expect(state.turn).toBe("black");
+    expect(state.userMoves).toBe(0);
+    expect(state.blockedAt).toBe(p(0, 0));
+    expect(state.feedback).toEqual({
+      kind: "blocked",
+      message: "여기는 둘 수 없는 자리예요. 숨구멍이 없고 따낼 백돌도 없어요.",
+    });
+  });
+
+  it("1강·2강의 둘 수 없는 자리 안내 문구는 그대로다", () => {
+    for (const rules of [FIRST_RULES, SECOND_RULES]) {
+      const state = playUserMove(stateWith(blocked, { rules }), p(0, 0));
+      expect(state.feedback?.message).toBe("숨구멍이 하나도 없는 자리에는 둘 수 없어요. 다른 곳에 놓아 보세요.");
+    }
+  });
+
+  it("다음 수를 두면 둘 수 없음 표시가 사라진다", () => {
+    const first = playUserMove(stateWith(blocked, { rules: THIRD_RULES }), p(0, 0));
+    expect(playUserMove(first, p(8, 8)).blockedAt).toBeNull();
+  });
+
+  it("사방이 백돌인 자리에 두어 따내면 따낸 돌이 늘고 따내면서 두기를 칭찬한다", () => {
+    const state = playUserMove(stateWith(encircled, { rules: THIRD_RULES }), p(0, 0));
+    expect(state.captured.user).toBe(2);
+    expect(state.feedback?.kind).toBe("praise");
+    expect(state.feedback?.message).toContain("따내면서 두기를 썼어요!");
+    expect(state.feedback?.message).toContain("(2 / 3)");
+    expect(state.lastPraiseAt).toBe(1);
+  });
+
+  it("2강 규칙에서는 같은 수에 따내면서 두기 칭찬을 하지 않는다", () => {
+    const state = playUserMove(stateWith(encircled, { rules: SECOND_RULES }), p(0, 0));
+    expect(state.feedback?.kind).toBe("captured");
+  });
+
+  it("사방이 백돌이 아니면(판 끝 포함해 빈 자리가 있으면) 따내도 이 칭찬을 하지 않는다", () => {
+    const open = createBoard(9, { black: [[4, 3], [3, 4], [5, 4]], white: [[4, 4]] });
+    const state = playUserMove(stateWith(open, { rules: THIRD_RULES }), p(4, 5));
+    expect(state.feedback?.kind).toBe("captured");
+  });
+
+  it("쿨다운 중에는 칭찬하지 않고 따낸 안내만 하고, 쿨다운이 끝나면 다시 칭찬한다", () => {
+    const cooling = playUserMove(stateWith(encircled, { rules: THIRD_RULES, userMoves: 2, lastPraiseAt: 1 }), p(0, 0));
+    expect(cooling.feedback?.kind).toBe("captured");
+    expect(cooling.lastPraiseAt).toBe(1);
+    const cooled = playUserMove(stateWith(encircled, { rules: THIRD_RULES, userMoves: 4, lastPraiseAt: 1 }), p(0, 0));
+    expect(cooled.feedback?.kind).toBe("praise");
+  });
+
+  it("한 수에 여럿이 해당하면 따내면서 두기 칭찬을 먼저 한다", () => {
+    // (0,0)에 두면 (1,0)을 따내면서 남은 백돌 (0,1)도 단수가 된다(몰기 칭찬 조건).
+    const both = createBoard(9, { white: [[1, 0], [0, 1]], black: [[2, 0], [1, 1]] });
+    const state = playUserMove(stateWith(both, { rules: THIRD_RULES }), p(0, 0));
+    expect(state.board.cells[p(1, 0)]).toBeNull();
+    expect(state.feedback?.message).toContain("따내면서 두기를 썼어요!");
+  });
+
+  it("누적 3개를 따내면 즉시 이기고 AI가 3개를 따내면 즉시 진다", () => {
+    const win = playUserMove(stateWith(encircled, { rules: THIRD_RULES, captured: { user: 1, ai: 0 } }), p(0, 0));
+    expect(win.status).toBe("won");
+    const lose = playAiMove(
+      stateWith(createBoard(9, { black: [[4, 4]], white: [[4, 3], [3, 4], [5, 4]] }), {
+        rules: THIRD_RULES,
+        turn: "white",
+        captured: { user: 0, ai: 2 },
+      }),
+      always(0),
+    );
+    expect(lose.status).toBe("lost");
   });
 });

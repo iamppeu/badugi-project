@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-function openReturning(completed: 1 | 2) {
+function openReturning(completed: 1 | 2 | 3) {
   saveProgress(completed);
   render(<Home />);
 }
@@ -93,10 +93,18 @@ describe("진행 기억과 시작 화면", () => {
     expect(screen.getByRole("button", { name: "복습하고 시작하기" })).toBeInTheDocument();
   });
 
-  test("두 수업을 마친 사용자는 복습 안내와 준비 중 문구를 본다", () => {
+  test("두 수업을 마친 사용자는 세 번째 수업 안내와 복습 시작 버튼을 본다", () => {
     openReturning(2);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("다시 오셨네요!오늘은 세 번째 수업이에요.");
+    expect(screen.getByText("세 번째 수업: 둘 수 없는 자리와 따내면서 두기")).toBeInTheDocument();
+    expect(screen.getByText("3 / 10")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "복습하고 시작하기" })).toBeInTheDocument();
+  });
+
+  test("세 수업을 마친 사용자는 복습 안내와 네 번째 수업 준비 중 문구를 본다", () => {
+    openReturning(3);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("다시 오셨네요!지난 수업을 복습해 봐요.");
-    expect(screen.getByText("세 번째 수업은 준비 중이에요.")).toBeInTheDocument();
+    expect(screen.getByText("네 번째 수업은 준비 중이에요.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "복습하기" })).toBeInTheDocument();
   });
 });
@@ -133,18 +141,16 @@ describe("복습", () => {
     expect(screen.getByRole("button", { name: "다음 문제" })).toBeInTheDocument();
   });
 
-  test("두 수업을 마친 사용자의 복습은 2번·3번 문제 뒤 준비 중 화면으로 간다", () => {
+  test("두 수업을 마친 사용자의 복습은 2번·3번 문제를 풀어야 세 번째 수업을 시작할 수 있다", () => {
     openReturning(2);
-    click("복습하기");
+    click("복습하고 시작하기");
     expect(screen.getByText("지난 수업: 단수에 걸린 내 돌은 달아나거나 이어서 살려요.")).toBeInTheDocument();
     tap(secondProblems[1].answer);
     click("다음 문제");
+    expect(screen.queryByRole("button", { name: "세 번째 수업 시작하기" })).not.toBeInTheDocument();
     tap(secondProblems[2].answer);
-    click("복습 마치기");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("복습을 마쳤어요!");
-    expect(screen.getByText(/세 번째 수업: 둘 수 없는 자리/)).toBeInTheDocument();
-    click("처음으로");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("지난 수업을 복습해 봐요.");
+    click("세 번째 수업 시작하기");
+    expect(screen.getByRole("heading", { name: "숨구멍이 없는 자리에는 둘 수 없어요" })).toBeInTheDocument();
   });
 });
 
@@ -255,8 +261,25 @@ describe("두 번째 수업 대국", () => {
     expect(readProgress()).toBe(2);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("단수와 살리기를 배웠어요!");
     expect(screen.getByText("두 번째 수업까지 마쳤어요. 이제 10개 수업 중 2개를 끝냈어요.")).toBeInTheDocument();
-    click("처음으로");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("지난 수업을 복습해 봐요.");
+    expect(screen.getByText("다음 수업: 둘 수 없는 자리와 따내면서 두기")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "세 번째 수업 바로 시작" })).toBeInTheDocument();
+    click("다음에 할게요");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("오늘은 세 번째 수업이에요.");
+  });
+
+  test("세 번째 수업 바로 시작은 복습 없이 규칙 1단계로 간다", () => {
+    forced.state = {
+      ...startGame(),
+      rules: { ...startGame().rules, target: 3 },
+      captured: { user: 2, ai: 0 },
+      board: createBoard(9, { black: [[4, 3], [3, 4], [5, 4]], white: [[4, 4], [8, 8]] }),
+    };
+    toGame();
+    tap(p9(4, 5));
+    click("수업 마치기");
+    click("세 번째 수업 바로 시작");
+    expect(screen.getByRole("heading", { name: "숨구멍이 없는 자리에는 둘 수 없어요" })).toBeInTheDocument();
+    expect(screen.queryByText(/^지난 수업:/)).not.toBeInTheDocument();
   });
 
   test("지면 다시 두기로 빈 판과 0 / 3에서 새로 시작한다", () => {

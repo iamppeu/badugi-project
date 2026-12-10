@@ -14,6 +14,7 @@ import type { Difficulty } from "@/lib/difficulty";
 import {
   FIRST_RULES,
   SECOND_RULES,
+  THIRD_RULES,
   gameHint,
   playAiMove,
   playUserMove,
@@ -221,7 +222,7 @@ export function ProblemsScreen({
 
 type GameMarks = { highlight?: Point[]; warn?: Point[] };
 
-type GameLesson = 1 | 2;
+type GameLesson = 1 | 2 | 3;
 
 const GAME_COPY = {
   1: {
@@ -249,6 +250,21 @@ const GAME_COPY = {
     loseTitle: "백이 먼저 흑돌을 3개 따냈어요.",
     loseText: "단수에 걸린 내 돌은 달아나거나 이어서 살릴 수 있어요. 헷갈리면 힌트를 눌러 보세요.",
     captureReady: "힌트: 단수에 걸린 백돌이 있어요. 표시한 돌을 살펴보세요.",
+    inDanger: "힌트: 이 흑돌이 단수예요. 달아나거나 이어서 살려 보세요.",
+    reduce: (liberties: number) => `힌트: 이 백돌은 숨구멍이 ${liberties}개예요. 하나씩 줄여 단수로 몰아 보세요.`,
+  },
+  3: {
+    base: THIRD_RULES,
+    eyebrow: "9줄 판 따내기 대국 · 먼저 3개 따내면 승리",
+    start: "흑인 내가 먼저 둬요. 백돌을 먼저 3개 따내면 이겨요.",
+    won: "3개를 먼저 따냈어요!",
+    lost: "흑돌 3개가 따내졌어요.",
+    winTitle: "백돌을 먼저 3개 따냈어요! 세 번째 수업을 통과했어요.",
+    winText: "둘 수 없는 자리는 피하고, 따낼 수 있을 때는 과감하게 들어가서 이겼어요. 정말 잘했어요.",
+    loseTitle: "백이 먼저 흑돌을 3개 따냈어요.",
+    loseText:
+      "단수에 걸린 내 돌은 먼저 살리고, 숨구멍이 없어 보여도 백돌을 따낼 수 있는 자리는 둘 수 있어요. 헷갈리면 힌트를 눌러 보세요.",
+    captureReady: "힌트: 단수에 걸린 백돌이 있어요. 마지막 숨구멍이 둘러싸인 자리여도 따낼 수 있다면 둘 수 있어요.",
     inDanger: "힌트: 이 흑돌이 단수예요. 달아나거나 이어서 살려 보세요.",
     reduce: (liberties: number) => `힌트: 이 백돌은 숨구멍이 ${liberties}개예요. 하나씩 줄여 단수로 몰아 보세요.`,
   },
@@ -357,6 +373,7 @@ export function GameScreen({
         lastMove={state.lastMove}
         highlight={hint?.marks.highlight}
         warn={hint?.marks.warn}
+        wrongAt={lesson === 3 ? state.blockedAt : null}
         onPlay={playing && !thinking ? handlePlay : undefined}
       />
       <Feedback tone={message?.tone ?? "info"} text={message?.text ?? null} />
