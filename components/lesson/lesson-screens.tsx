@@ -2,27 +2,29 @@
 
 import { useEffect, useState } from "react";
 
+import { CaptureScore } from "@/components/go/capture-score";
 import { GoBoard } from "@/components/go/go-board";
 import { Feedback, type FeedbackTone } from "@/components/lesson/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { gameHint, playAiMove, playUserMove, startGame, type GameState } from "@/lib/go/game";
-import { play, type Board, type Point } from "@/lib/go/rules";
 import {
-  answerProblem,
-  lessonSteps,
-  problemMessage,
-  problemView,
-  problems,
-  startProblem,
-  whiteReplyTo,
-} from "@/lib/lesson/first-lesson";
+  FIRST_RULES,
+  SECOND_RULES,
+  gameHint,
+  playAiMove,
+  playUserMove,
+  startGame,
+  type GameState,
+} from "@/lib/go/game";
+import { play, type Board, type Point } from "@/lib/go/rules";
+import { lessonSteps, whiteReplyTo } from "@/lib/lesson/first-lesson";
+import { answerProblem, problemMessage, problemView, startProblem, type Problem } from "@/lib/lesson/problem";
 
 const AI_DELAY_MS = 650;
 
-function StepHeader({
+export function StepHeader({
   label,
   current,
   total,
@@ -150,7 +152,23 @@ export function LessonScreen({ onFinish }: { onFinish: () => void }) {
   );
 }
 
-export function ProblemsScreen({ onFinish }: { onFinish: () => void }) {
+const DEFAULT_QUESTION = "백돌을 따내려면 어디에 둘까요?";
+
+/** 문제 풀기와 복습이 함께 쓴다. 문제 묶음이 바뀌면 호출하는 쪽이 key로 새로 시작한다. */
+export function ProblemsScreen({
+  problems,
+  label = "문제 풀기",
+  lastLabel = "대국하러 가기",
+  summary,
+  onFinish,
+}: {
+  problems: Problem[];
+  label?: string;
+  lastLabel?: string;
+  /** 맨 위에 보여 줄 한 줄 안내(복습의 지난 수업 요약). */
+  summary?: string;
+  onFinish: () => void;
+}) {
   const [index, setIndex] = useState(0);
   const [state, setState] = useState(() => startProblem(problems[0]));
   const isLast = index === problems.length - 1;
@@ -165,13 +183,9 @@ export function ProblemsScreen({ onFinish }: { onFinish: () => void }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <StepHeader
-        label="문제 풀기"
-        current={index + 1}
-        total={problems.length}
-        completed={index + (state.solved ? 1 : 0)}
-      />
-      <h2 className="text-lg font-semibold">백돌을 따내려면 어디에 둘까요?</h2>
+      <StepHeader label={label} current={index + 1} total={problems.length} completed={index + (state.solved ? 1 : 0)} />
+      <Feedback tone="info" text={summary ?? null} />
+      <h2 className="text-lg font-semibold">{state.problem.question ?? DEFAULT_QUESTION}</h2>
       <GoBoard
         board={state.board}
         highlight={view.highlight}
@@ -185,7 +199,7 @@ export function ProblemsScreen({ onFinish }: { onFinish: () => void }) {
       {state.solved && (
         <div className="sticky bottom-0 bg-background/95 py-3">
           <Button size="lg" className="w-full" onClick={next}>
-            {isLast ? "대국하러 가기" : "다음 문제"}
+            {isLast ? lastLabel : "다음 문제"}
           </Button>
         </div>
       )}
@@ -195,34 +209,59 @@ export function ProblemsScreen({ onFinish }: { onFinish: () => void }) {
 
 type GameMarks = { highlight?: Point[]; warn?: Point[] };
 
-function hintFor(state: GameState): { marks: GameMarks; tone: FeedbackTone; text: string } {
+type GameLesson = 1 | 2;
+
+const GAME_COPY = {
+  1: {
+    rules: FIRST_RULES,
+    eyebrow: "9줄 판 따내기 대국 · 먼저 하나 따내면 승리",
+    start: "흑인 내가 먼저 둬요. 백돌을 먼저 하나 따내면 이겨요.",
+    won: "먼저 따냈어요!",
+    lost: "흑돌이 따내졌어요.",
+    winTitle: "백돌을 따냈어요! 첫 대국에서 이겼어요.",
+    winText: "숨구멍을 세고 하나씩 막아 가는 것, 그게 바로 돌 따내기예요. 정말 잘했어요.",
+    loseTitle: "백이 먼저 흑돌을 따냈어요.",
+    loseText: "숨구멍이 하나 남은 내 돌은 이어서 살릴 수 있어요. 헷갈리면 힌트를 눌러 보세요.",
+    captureReady: "힌트: 숨구멍이 하나 남은 백돌이 있어요. 표시한 돌을 살펴보세요.",
+    inDanger: "힌트: 이 흑돌은 숨구멍이 하나뿐이에요. 백이 막으면 따내져요.",
+    reduce: (liberties: number) => `힌트: 이 백돌은 숨구멍이 ${liberties}개예요. 숨구멍을 하나씩 줄여 보세요.`,
+  },
+  2: {
+    rules: SECOND_RULES,
+    eyebrow: "9줄 판 따내기 대국 · 먼저 3개 따내면 승리",
+    start: "흑인 내가 먼저 둬요. 백돌을 먼저 3개 따내면 이겨요.",
+    won: "3개를 먼저 따냈어요!",
+    lost: "흑돌 3개가 따내졌어요.",
+    winTitle: "백돌을 먼저 3개 따냈어요! 두 번째 수업을 통과했어요.",
+    winText: "단수를 치고, 위험한 돌은 살리면서 이겼어요. 정말 잘했어요.",
+    loseTitle: "백이 먼저 흑돌을 3개 따냈어요.",
+    loseText: "단수에 걸린 내 돌은 달아나거나 이어서 살릴 수 있어요. 헷갈리면 힌트를 눌러 보세요.",
+    captureReady: "힌트: 단수에 걸린 백돌이 있어요. 표시한 돌을 살펴보세요.",
+    inDanger: "힌트: 이 흑돌이 단수예요. 달아나거나 이어서 살려 보세요.",
+    reduce: (liberties: number) => `힌트: 이 백돌은 숨구멍이 ${liberties}개예요. 하나씩 줄여 단수로 몰아 보세요.`,
+  },
+} as const;
+
+function hintFor(state: GameState, lesson: GameLesson): { marks: GameMarks; tone: FeedbackTone; text: string } {
+  const copy = GAME_COPY[lesson];
   const hint = gameHint(state.board);
   switch (hint.kind) {
     case "capture-ready":
-      return {
-        marks: { highlight: hint.stones },
-        tone: "hint",
-        text: "힌트: 숨구멍이 하나 남은 백돌이 있어요. 표시한 돌을 살펴보세요.",
-      };
+      return { marks: { highlight: hint.stones }, tone: "hint", text: copy.captureReady };
     case "in-danger":
-      return {
-        marks: { warn: hint.stones },
-        tone: "warn",
-        text: "힌트: 이 흑돌은 숨구멍이 하나뿐이에요. 백이 막으면 따내져요.",
-      };
+      return { marks: { warn: hint.stones }, tone: "warn", text: copy.inDanger };
     case "reduce":
-      return {
-        marks: { highlight: hint.stones },
-        tone: "hint",
-        text: `힌트: 이 백돌은 숨구멍이 ${hint.liberties}개예요. 숨구멍을 하나씩 줄여 보세요.`,
-      };
+      return { marks: { highlight: hint.stones }, tone: "hint", text: copy.reduce(hint.liberties) };
     case "opening":
       return { marks: {}, tone: "hint", text: "힌트: 먼저 판 가운데쯤 아무 곳에나 한 수 두어 보세요." };
   }
 }
 
-export function GameScreen({ onFinish }: { onFinish: () => void }) {
-  const [state, setState] = useState<GameState>(startGame);
+const FEEDBACK_TONE = { praise: "good", blocked: "warn", captured: "info", "lost-stones": "warn" } as const;
+
+export function GameScreen({ lesson = 1, onFinish }: { lesson?: GameLesson; onFinish: () => void }) {
+  const copy = GAME_COPY[lesson];
+  const [state, setState] = useState<GameState>(() => startGame(copy.rules));
   const [hint, setHint] = useState<ReturnType<typeof hintFor> | null>(null);
   const thinking = state.status === "playing" && state.turn === "white";
 
@@ -239,21 +278,21 @@ export function GameScreen({ onFinish }: { onFinish: () => void }) {
 
   function restart() {
     setHint(null);
-    setState(startGame());
+    setState(startGame(copy.rules));
   }
 
   let message: { tone: FeedbackTone; text: string } | null = null;
-  if (state.status === "won") message = { tone: "good", text: "먼저 따냈어요!" };
-  else if (state.status === "lost") message = { tone: "warn", text: "흑돌이 따내졌어요." };
+  if (state.status === "won") message = { tone: "good", text: copy.won };
+  else if (state.status === "lost") message = { tone: "warn", text: copy.lost };
   else if (hint) message = hint;
-  else if (state.feedback) message = { tone: state.feedback.kind === "praise" ? "good" : "warn", text: state.feedback.message };
-  else if (state.userMoves === 0) message = { tone: "info", text: "흑인 내가 먼저 둬요. 백돌을 먼저 하나 따내면 이겨요." };
+  else if (state.feedback) message = { tone: FEEDBACK_TONE[state.feedback.kind], text: state.feedback.message };
+  else if (state.userMoves === 0) message = { tone: "info", text: copy.start };
 
   const playing = state.status === "playing";
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">9줄 판 따내기 대국 · 먼저 하나 따내면 승리</p>
+      <p className="text-sm text-muted-foreground">{copy.eyebrow}</p>
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-sm font-semibold" aria-live="polite">
           {!playing ? (
@@ -270,10 +309,13 @@ export function GameScreen({ onFinish }: { onFinish: () => void }) {
             </>
           )}
         </span>
-        <Button variant="outline" size="lg" disabled={!playing || thinking} onClick={() => setHint(hintFor(state))}>
+        <Button variant="outline" size="lg" disabled={!playing || thinking} onClick={() => setHint(hintFor(state, lesson))}>
           힌트
         </Button>
       </div>
+      {copy.rules.target > 1 && (
+        <CaptureScore mine={state.captured.user} theirs={state.captured.ai} target={copy.rules.target} />
+      )}
       <GoBoard
         board={state.board}
         lastMove={state.lastMove}
@@ -285,12 +327,10 @@ export function GameScreen({ onFinish }: { onFinish: () => void }) {
       {state.status === "won" && (
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-lg font-semibold">백돌을 따냈어요! 첫 대국에서 이겼어요.</CardTitle>
+            <CardTitle className="text-lg font-semibold">{copy.winTitle}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <p className="text-[15px] leading-relaxed">
-              숨구멍을 세고 하나씩 막아 가는 것, 그게 바로 돌 따내기예요. 정말 잘했어요.
-            </p>
+            <p className="text-[15px] leading-relaxed">{copy.winText}</p>
             <Button size="lg" className="w-full" onClick={onFinish}>
               수업 마치기
             </Button>
@@ -300,12 +340,10 @@ export function GameScreen({ onFinish }: { onFinish: () => void }) {
       {state.status === "lost" && (
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-lg font-semibold">백이 먼저 흑돌을 따냈어요.</CardTitle>
+            <CardTitle className="text-lg font-semibold">{copy.loseTitle}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">
-              숨구멍이 하나 남은 내 돌은 이어서 살릴 수 있어요. 헷갈리면 힌트를 눌러 보세요.
-            </p>
+            <p className="text-sm text-muted-foreground">{copy.loseText}</p>
             <Button size="lg" className="w-full" onClick={restart}>
               다시 두기
             </Button>
@@ -316,7 +354,7 @@ export function GameScreen({ onFinish }: { onFinish: () => void }) {
   );
 }
 
-export function DoneScreen({ onHome }: { onHome: () => void }) {
+export function DoneScreen({ onStartSecond, onLater }: { onStartSecond: () => void; onLater: () => void }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm text-muted-foreground">첫 수업 완료</p>
@@ -331,8 +369,22 @@ export function DoneScreen({ onHome }: { onHome: () => void }) {
         </CardContent>
       </Card>
       <Feedback tone="good" text="오늘 10분, 바둑 9줄 판에서 첫 승리를 거뒀어요." />
-      <Button variant="outline" size="lg" className="w-full" onClick={onHome}>
-        처음으로
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
+            다음 수업: 단수와 살리기
+            <Badge variant="secondary">2 / 6</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">지금 바로 이어 해도 되고, 다음에 열면 복습부터 시작해요.</p>
+        </CardContent>
+      </Card>
+      <Button size="lg" className="w-full text-[15px]" onClick={onStartSecond}>
+        두 번째 수업 바로 시작
+      </Button>
+      <Button variant="outline" size="lg" className="w-full text-[15px]" onClick={onLater}>
+        다음에 할게요
       </Button>
     </div>
   );

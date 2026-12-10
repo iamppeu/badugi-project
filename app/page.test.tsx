@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import Home from "@/app/page";
 import { problems } from "@/lib/lesson/first-lesson";
@@ -11,6 +11,7 @@ const next = () => screen.getByRole("button", { name: /다음|문제 풀러 가�
 const marks = (kind: string) => board().querySelectorAll(`[data-mark="${kind}"]`).length;
 
 afterEach(() => vi.useRealTimers());
+beforeEach(() => localStorage.clear());
 
 function startLesson() {
   vi.useFakeTimers();
