@@ -254,7 +254,7 @@ describe("두 번째 수업 대국", () => {
     click("수업 마치기");
     expect(readProgress()).toBe(2);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("단수와 살리기를 배웠어요!");
-    expect(screen.getByText("두 번째 수업까지 마쳤어요. 이제 6개 수업 중 2개를 끝냈어요.")).toBeInTheDocument();
+    expect(screen.getByText("두 번째 수업까지 마쳤어요. 이제 10개 수업 중 2개를 끝냈어요.")).toBeInTheDocument();
     click("처음으로");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("지난 수업을 복습해 봐요.");
   });

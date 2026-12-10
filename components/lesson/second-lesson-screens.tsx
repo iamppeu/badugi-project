@@ -32,7 +32,7 @@ export function ReturnScreen({ completed, onStart }: { completed: 1 | 2; onStart
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
                 두 번째 수업: 단수와 살리기
-                <Badge variant="secondary">2 / 6</Badge>
+                <Badge variant="secondary">2 / 10</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -159,7 +159,7 @@ export function SecondDoneScreen({ onHome }: { onHome: () => void }) {
           </ol>
         </CardContent>
       </Card>
-      <Feedback tone="good" text="두 번째 수업까지 마쳤어요. 이제 6개 수업 중 2개를 끝냈어요." />
+      <Feedback tone="good" text="두 번째 수업까지 마쳤어요. 이제 10개 수업 중 2개를 끝냈어요." />
       <Card size="sm">
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">

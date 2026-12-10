@@ -373,7 +373,7 @@ export function DoneScreen({ onStartSecond, onLater }: { onStartSecond: () => vo
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2 text-lg font-semibold">
             다음 수업: 단수와 살리기
-            <Badge variant="secondary">2 / 6</Badge>
+            <Badge variant="secondary">2 / 10</Badge>
           </CardTitle>
         </CardHeader>
         <CardContent>
